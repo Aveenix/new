@@ -17,8 +17,8 @@ Website (/connect)
   browse by city, FAQ
 * Search results and category pages with rating filter and paging
 * Business page: logo, photos, services, service areas, contact, hours, map,
-  trust badges (Verified Business, checked licences), star reviews, job ads,
-  claim, enquiry and "Report incorrect information"; schema.org data for
+  trust badges (Verified Business, checked licences), star reviews, claim,
+  enquiry and "Report incorrect information"; schema.org data for
   search engines; live Google rating, hours and photos for listings linked
   to Google
 * Claim a listing with a code emailed to its address, or by team review
@@ -26,7 +26,6 @@ Website (/connect)
   and city / service area
 * Reviews only from customers who sent the business an enquiry or a quote
   request
-* Aveenix Jobs (/connect/jobs): job ads from listings, with applications
 * List your business: logged-in visitors submit a listing for approval,
   filled in from the NZBN register when they enter their NZBN
 
@@ -35,7 +34,7 @@ Backend (Connect menu)
 * Businesses with publish / featured / verified flags, owner and ownership
   claims
 * Pending approval queue, reviews, categories
-* Enquiries & quotes, reports, licence checks, job ads
+* Enquiries & quotes, reports, licence checks
 * NZBN register: search and import, API imports run by a scheduled action
   that also refreshes imported listings
 * Companies Office bulk data: upload the monthly zip from Box and a
@@ -47,7 +46,7 @@ Backend (Connect menu)
 Customer portal (My Account)
 ----------------------------
 * Owners edit their listings: contact details, address, hours, logo, photos,
-  services, service areas, licences; and post job ads
+  services, service areas, licences
     """,
     'author': 'Anantam Innovision Private Limited',
     'website': 'https://anantaminnovision.com/',
@@ -68,7 +67,6 @@ Customer portal (My Account)
         'views/connect_business_views.xml',
         'views/connect_lead_views.xml',
         'views/connect_licence_views.xml',
-        'views/connect_job_views.xml',
         'views/connect_nzbn_views.xml',
         'wizard/connect_google_link_views.xml',
         'wizard/connect_nzbn_search_views.xml',
@@ -76,7 +74,6 @@ Customer portal (My Account)
         'views/menus.xml',
         'views/layout.xml',
         'views/connect_templates.xml',
-        'views/connect_job_templates.xml',
         'views/portal_templates.xml',
     ],
     'assets': {

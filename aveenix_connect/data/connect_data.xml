@@ -73,14 +73,4 @@
         <field name="interval_type">hours</field>
         <field name="active" eval="True"/>
     </record>
-
-    <record id="ir_cron_connect_job_close" model="ir.cron">
-        <field name="name">Connect: close expired job ads</field>
-        <field name="model_id" ref="model_connect_job"/>
-        <field name="state">code</field>
-        <field name="code">model._cron_close_expired()</field>
-        <field name="interval_number">1</field>
-        <field name="interval_type">days</field>
-        <field name="active" eval="True"/>
-    </record>
 </odoo>

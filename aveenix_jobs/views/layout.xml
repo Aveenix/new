@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Footer: "Aveenix Jobs" in "Our Services", before Marketplace (so it
+         follows Freight whichever module's view is applied first). -->
+    <template id="jobs_footer_link" inherit_id="aveenix_website.aveenix_footer" name="Aveenix Jobs: Footer Link">
+        <xpath expr="//li[hasclass('av-footer-svc-marketplace')]" position="before">
+            <li><a href="/jobs">Aveenix Jobs</a></li>
+        </xpath>
+    </template>
+
+    <!-- Header on /jobs pages (is_jobs_page and av_site_home, set by the
+         controller): aveenix_header hides the Express word, shop search and
+         shop nav; this adds the "Jobs" word, the what + where job search, the
+         Saved / Applications actions, "Post a job" and the jobs nav.
+         Server-side, so nothing flashes. -->
+    <template id="jobs_header" inherit_id="aveenix_website.aveenix_header" name="Aveenix Jobs: Header">
+        <!-- The logo SVG lives in the SVG namespace, hence local-name(). -->
+        <xpath expr="//*[local-name()='g'][hasclass('av-logo-news')]" position="after">
+            <!-- "Jobs" drawn the way "News" is: Montserrat Medium outlines at
+                 37.80px, baseline 126.72, right-aligned on the ink edge 765.24.
+                 The word starts at 677.88, so the rule keeps the same 14.27 gap
+                 and ends at 663.61. -->
+            <t t-if="is_jobs_page">
+                <rect xmlns="http://www.w3.org/2000/svg" fill="var(--av-red, #d6292e)" x="165.71" y="113.0" width="497.90" height="6" class="av-logo-jobs"/>
+                <g xmlns="http://www.w3.org/2000/svg" class="av-logo-jobs" fill="var(--av-logo-text, #58595b)">
+                    <path d="M677.88 123.2 680.08 120.63Q682.27 123.77 685.6 123.77Q687.83 123.77 688.98 122.41Q690.13 121.05 690.13 118.4V103.55H680.57V100.26H693.87V118.22Q693.87 122.6 691.78 124.81Q689.68 127.02 685.6 127.02Q683.21 127.02 681.17 126.02Q679.13 125.02 677.88 123.2Z"/>
+                    <path d="M699.2 116.7Q699.2 113.75 700.55 111.43Q701.89 109.11 704.27 107.8Q706.65 106.5 709.64 106.5Q712.62 106.5 714.98 107.8Q717.35 109.11 718.69 111.43Q720.03 113.75 720.03 116.7Q720.03 119.65 718.69 121.98Q717.35 124.3 714.98 125.62Q712.62 126.95 709.64 126.95Q706.65 126.95 704.27 125.62Q701.89 124.3 700.55 121.98Q699.2 119.65 699.2 116.7ZM716.36 116.7Q716.36 114.62 715.5 113.02Q714.63 111.41 713.09 110.54Q711.56 109.67 709.64 109.67Q707.71 109.67 706.18 110.54Q704.65 111.41 703.76 113.02Q702.87 114.62 702.87 116.7Q702.87 118.78 703.76 120.39Q704.65 122 706.18 122.88Q707.71 123.77 709.64 123.77Q711.56 123.77 713.09 122.88Q714.63 122 715.5 120.39Q716.36 118.78 716.36 116.7Z"/>
+                    <path d="M745.81 116.7Q745.81 119.73 744.51 122.05Q743.2 124.38 740.9 125.66Q738.59 126.95 735.68 126.95Q733.45 126.95 731.6 126.08Q729.75 125.21 728.54 123.54V126.72H725.06V98.67H728.69V109.71Q729.9 108.12 731.71 107.31Q733.53 106.5 735.68 106.5Q738.59 106.5 740.9 107.78Q743.2 109.07 744.51 111.37Q745.81 113.68 745.81 116.7ZM742.14 116.7Q742.14 114.62 741.26 113.02Q740.37 111.41 738.84 110.54Q737.31 109.67 735.38 109.67Q733.49 109.67 731.94 110.54Q730.39 111.41 729.52 113.02Q728.65 114.62 728.65 116.7Q728.65 118.78 729.52 120.39Q730.39 122 731.94 122.88Q733.49 123.77 735.38 123.77Q737.31 123.77 738.84 122.88Q740.37 122 741.26 120.39Q742.14 118.78 742.14 116.7Z"/>
+                    <path d="M748.31 124.6 749.82 121.73Q751.14 122.68 753.03 123.24Q754.92 123.81 756.85 123.81Q761.61 123.81 761.61 121.09Q761.61 120.18 760.97 119.65Q760.33 119.12 759.36 118.88Q758.4 118.63 756.62 118.33Q754.2 117.95 752.67 117.46Q751.14 116.97 750.04 115.8Q748.95 114.62 748.95 112.51Q748.95 109.79 751.22 108.14Q753.48 106.5 757.3 106.5Q759.31 106.5 761.31 106.99Q763.31 107.48 764.6 108.31L763.05 111.18Q760.59 109.6 757.26 109.6Q754.96 109.6 753.75 110.35Q752.54 111.11 752.54 112.36Q752.54 113.34 753.22 113.91Q753.9 114.47 754.9 114.74Q755.9 115 757.72 115.34Q760.14 115.76 761.63 116.23Q763.12 116.7 764.18 117.84Q765.24 118.97 765.24 121.01Q765.24 123.73 762.92 125.34Q760.59 126.95 756.58 126.95Q754.13 126.95 751.86 126.29Q749.59 125.62 748.31 124.6Z"/>
+                </g>
+            </t>
+        </xpath>
+
+        <!-- Shop search → what + where job search. -->
+        <xpath expr="//form[hasclass('av-shop-search')]" position="after">
+            <form t-if="is_jobs_page" class="av-search-form avj-header-search" action="/jobs/search" method="get">
+                <input type="text" name="what" class="av-search-input" t-att-value="what or None"
+                       placeholder="Job title, keyword or company" aria-label="What job"/>
+                <input type="text" name="where" class="av-search-input avj-header-where" t-att-value="where or None"
+                       placeholder="Town or city" aria-label="Where"/>
+                <button type="submit" class="av-search-btn" aria-label="Search jobs">
+                    <i class="fa fa-search"/>
+                </button>
+            </form>
+        </xpath>
+
+        <!-- Saved jobs and My applications, then the shop's own Login /
+             account menu (av-account-action), then "Post a job". jobs.css
+             hides the shop's other actions on these pages. -->
+        <xpath expr="//div[@id='top_menu']/a[@href='/favourites']" position="before">
+            <t t-if="is_jobs_page">
+                <a href="/my/jobs/saved" class="av-header-action avj-header-action">
+                    <span class="avj-header-icon">
+                        <i class="fa fa-heart"/>
+                        <span class="av-compare-badge" t-if="jobs_saved_ids" t-out="len(jobs_saved_ids)"/>
+                    </span>
+                    <span>Saved</span>
+                </a>
+                <a t-if="not request.env.user._is_public()" href="/my/jobs/applications" class="av-header-action avj-header-action">
+                    <i class="fa fa-paper-plane-o"/>
+                    <span>Applications</span>
+                </a>
+            </t>
+        </xpath>
+
+        <xpath expr="//div[@id='top_menu']" position="inside">
+            <div t-if="is_jobs_page" class="av-jobs-actions">
+                <a t-att-href="jobs_post_url" class="av-jobs-post-btn">Post a job</a>
+            </div>
+        </xpath>
+
+        <!-- Shop category nav → jobs nav. -->
+        <xpath expr="//nav[hasclass('av-shop-nav')]" position="before">
+            <nav class="av-cat-nav av-jobs-nav" t-if="is_jobs_page" aria-label="Jobs">
+                <div class="av-cat-nav-inner">
+                    <ul class="av-cat-menu">
+                        <li>
+                            <a href="/jobs" t-att-class="'active' if active_nav == 'home' else None">
+                                <i class="fa fa-home"/><span>Home</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/jobs/search" t-att-class="'active' if active_nav == 'search' else None">
+                                <i class="fa fa-search"/><span>All jobs</span>
+                            </a>
+                        </li>
+                        <li t-foreach="jobs_nav_classifications" t-as="nav_classification">
+                            <a t-att-href="nav_classification._website_url()"
+                               t-att-class="'active' if active_nav == nav_classification.id else None">
+                                <i t-attf-class="fa #{nav_classification.icon or 'fa-briefcase'}"/><span t-out="nav_classification.name"/>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/jobs/companies" t-att-class="'active' if active_nav == 'companies' else None">
+                                <i class="fa fa-building-o"/><span>Companies</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a href="/jobs/employers" t-att-class="'active' if active_nav == 'employers' else None">
+                                <i class="fa fa-bullhorn"/><span>Employers</span>
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+        </xpath>
+    </template>
+</odoo>

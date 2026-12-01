@@ -96,7 +96,6 @@ class ConnectBusiness(models.Model):
              'for these places reach this business.',
     )
     licence_ids = fields.One2many('connect.licence', 'business_id', string='Licences')
-    job_ids = fields.One2many('connect.job', 'business_id', string='Job Ads')
 
     street = fields.Char()
     street2 = fields.Char()

@@ -1,7 +1,6 @@
 from . import connect_category
 from . import connect_business
 from . import connect_google_client
-from . import connect_job
 from . import connect_lead
 from . import connect_licence
 from . import connect_nzbn_bulk

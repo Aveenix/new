@@ -100,10 +100,11 @@ class AveenixConnect(http.Controller):
             'connect_nav_categories': request.env['connect.category'].search(
                 [('parent_id', '=', False)], limit=8),
             # Header Favourites / Compare counts and the heart / compare
-            # buttons' state; Login brings the visitor back to this page.
+            # buttons' state; Login (av_login_url, read by the shared header)
+            # brings the visitor back to this page.
             'connect_fav_ids': set(favourites.ids),
             'connect_compare_ids': set(compare.ids),
-            'connect_login_url': '/web/login?' + urlencode({'redirect': path}),
+            'av_login_url': '/web/login?' + urlencode({'redirect': path}),
         })
         return values
 
@@ -241,22 +242,11 @@ class AveenixConnect(http.Controller):
             is_owner=not user._is_public() and business.owner_id == user,
             has_reviewed=not user._is_public() and bool(reviews.filtered(lambda r: r.partner_id == partner)),
             can_review=business._can_review(user),
-            jobs=request.env['connect.job'].sudo().search(self._open_jobs_domain(business)),
             report_reasons=REPORT_REASONS,
             recaptcha_key=self._recaptcha_site_key(),
             notice=kwargs.get('notice'),
             active_nav=business.category_ids[:1].id,
         ))
-
-    @staticmethod
-    def _open_jobs_domain(business=None):
-        """Job ads open for applications, of published listings."""
-        domain = [
-            ('business_id.is_published', '=', True),
-            '|', ('date_closing', '=', False),
-            ('date_closing', '>=', fields.Date.context_today(request.env.user)),
-        ]
-        return domain + [('business_id', '=', business.id)] if business else domain
 
     @http.route('/connect/business/<int:business_id>/review', type='http', auth='public',
                 website=True, methods=['POST'], sitemap=False)
@@ -325,9 +315,6 @@ class AveenixConnect(http.Controller):
         businesses = self._visitor_list('compare')
         return request.render('aveenix_connect.connect_compare', self._connect_values(
             businesses=businesses,
-            open_jobs=dict(request.env['connect.job'].sudo()._read_group(
-                self._open_jobs_domain() + [('business_id', 'in', businesses.ids)],
-                ['business_id'], ['__count'])),
             weekdays=WEEKDAYS,
             max_compare=MAX_COMPARE,
             active_nav='compare',

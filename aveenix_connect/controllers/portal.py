@@ -1,11 +1,10 @@
-from odoo import _, fields, http, tools
+from odoo import _, http, tools
 from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal
 
 from ..models.connect_business import WEEKDAYS
-from ..models.connect_job import EMPLOYMENT_TYPES
-from .main import _MAX_NOTES, _MAX_TEXT, parse_listing_details, read_image
+from .main import parse_listing_details, read_image
 
 _MAX_PHOTOS = 12
 _MAX_LICENCES = 10
@@ -142,97 +141,6 @@ class ConnectPortal(CustomerPortal):
         else:
             return {'type_id': licence_type.id, 'number': number}
         return None
-
-    # ── Job ads ──────────────────────────────────────────────────────────
-    # Owners manage the ads of their own listings through these routes only,
-    # which check ownership and then write with sudo.
-
-    def _owned_jobs(self, job_id=None):
-        domain = [('business_id.owner_id', '=', request.env.user.id)]
-        if job_id is not None:
-            domain.append(('id', '=', job_id))
-        return request.env['connect.job'].sudo().with_context(active_test=False).search(domain)
-
-    @http.route('/my/connect/jobs', type='http', auth='user', website=True)
-    def portal_my_connect_jobs(self, **kw):
-        values = self._prepare_portal_layout_values()
-        values.update({
-            'jobs': self._owned_jobs(),
-            'has_listings': bool(request.env['connect.business'].search_count(
-                [('owner_id', '=', request.env.user.id)])),
-            'today': fields.Date.context_today(request.env.user),
-            'page_name': 'connect_jobs',
-        })
-        return request.render('aveenix_connect.portal_my_connect_jobs', values)
-
-    def _job_values(self, job, form=None, errors=None):
-        values = self._prepare_portal_layout_values()
-        values.update({
-            'job': job,
-            'form': form or {},
-            'errors': errors or {},
-            'businesses': request.env['connect.business'].search([('owner_id', '=', request.env.user.id)]),
-            'employment_types': EMPLOYMENT_TYPES,
-            'page_name': 'connect_job',
-        })
-        return values
-
-    @http.route(['/my/connect/jobs/new', '/my/connect/jobs/<int:job_id>'],
-                type='http', auth='user', website=True, methods=['GET'])
-    def portal_my_connect_job(self, job_id=None, **kw):
-        job = self._owned_jobs(job_id) if job_id else request.env['connect.job']
-        if job_id and not job:
-            return request.redirect('/my/connect/jobs')
-        return request.render('aveenix_connect.portal_my_connect_job', self._job_values(job))
-
-    @http.route(['/my/connect/jobs/new', '/my/connect/jobs/<int:job_id>'],
-                type='http', auth='user', website=True, methods=['POST'], sitemap=False)
-    def portal_my_connect_job_save(self, job_id=None, **post):
-        job = self._owned_jobs(job_id) if job_id else request.env['connect.job']
-        if job_id and not job:
-            return request.redirect('/my/connect/jobs')
-        values = self._job_values(job, post)
-        errors = values['errors']
-        business_id = post.get('business_id') or ''
-        business = values['businesses'].filtered(lambda b: str(b.id) == business_id)
-        vals = {
-            'business_id': business.id,
-            'name': (post.get('name') or '').strip()[:_MAX_TEXT],
-            'description': (post.get('description') or '').strip()[:_MAX_NOTES * 2],
-            'employment_type': post.get('employment_type'),
-            'city': (post.get('city') or '').strip()[:_MAX_TEXT] or business.city,
-            'pay': (post.get('pay') or '').strip()[:_MAX_TEXT] or False,
-            'date_closing': False,
-        }
-        if not business:
-            errors['business_id'] = _('Choose the business that is hiring.')
-        if not vals['name']:
-            errors['name'] = _('Enter the job title.')
-        if not vals['description']:
-            errors['description'] = _('Describe the job.')
-        if vals['employment_type'] not in dict(EMPLOYMENT_TYPES):
-            errors['employment_type'] = _('Choose the type of work.')
-        if post.get('date_closing'):
-            try:
-                vals['date_closing'] = fields.Date.to_date(post['date_closing'])
-            except ValueError:
-                errors['date_closing'] = _('Enter a valid date.')
-        if errors:
-            return request.render('aveenix_connect.portal_my_connect_job', values)
-        if job:
-            job.write(vals)
-        else:
-            request.env['connect.job'].sudo().create(vals)
-        return request.redirect('/my/connect/jobs')
-
-    @http.route('/my/connect/jobs/<int:job_id>/toggle', type='http', auth='user', website=True,
-                methods=['POST'], sitemap=False)
-    def portal_my_connect_job_toggle(self, job_id, **kw):
-        """Close an open ad, or reopen a closed one."""
-        job = self._owned_jobs(job_id)
-        if job:
-            job.active = not job.active
-        return request.redirect('/my/connect/jobs')
 
     def _parse_hours(self, post, errors):
         """{day: (opens, closes)} from the HH:MM inputs; closed days are left out."""

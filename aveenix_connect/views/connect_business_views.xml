@@ -124,17 +124,6 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Jobs" name="jobs">
-                            <field name="job_ids" context="{'active_test': False}">
-                                <list>
-                                    <field name="name"/>
-                                    <field name="employment_type"/>
-                                    <field name="city"/>
-                                    <field name="date_closing"/>
-                                    <field name="active" widget="boolean_toggle" string="Open"/>
-                                </list>
-                            </field>
-                        </page>
                         <page string="Opening Hours" name="hours">
                             <field name="hours_ids">
                                 <list editable="bottom">

@@ -20,8 +20,6 @@
               action="action_connect_report" sequence="20"/>
     <menuitem id="menu_connect_licences" name="Licence Checks" parent="menu_connect_activity"
               action="action_connect_licence" sequence="30"/>
-    <menuitem id="menu_connect_jobs" name="Job Ads" parent="menu_connect_activity"
-              action="action_connect_job" sequence="40"/>
 
     <menuitem id="menu_connect_nzbn" name="NZBN" parent="menu_connect_root" sequence="60"
               groups="group_connect_manager"/>

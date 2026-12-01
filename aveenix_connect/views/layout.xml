@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Footer: "Aveenix Connect" after Home in "Explore Aveenix", and
-         "Aveenix Jobs" before Marketplace in "Our Services" (so it follows
-         Freight whichever module's view is applied first). -->
+    <!-- Footer: "Aveenix Connect" after Home in "Explore Aveenix". -->
     <template id="connect_footer_link" inherit_id="aveenix_website.aveenix_footer" name="Aveenix Connect: Footer Link">
         <xpath expr="//a[@href='/']/.." position="after">
             <li><a href="/connect">Aveenix Connect</a></li>
-        </xpath>
-        <xpath expr="//li[hasclass('av-footer-svc-marketplace')]" position="before">
-            <li><a href="/connect/jobs">Aveenix Jobs</a></li>
         </xpath>
     </template>
 
@@ -78,11 +73,6 @@
                 </a>
             </t>
         </xpath>
-        <!-- Login brings the visitor back to the Connect page they were on. -->
-        <xpath expr="//div[@id='top_menu']//a[hasclass('av-account-action')]" position="attributes">
-            <attribute name="t-att-href">connect_login_url if is_connect_page else '/web/login'</attribute>
-        </xpath>
-
         <xpath expr="//div[@id='top_menu']" position="inside">
             <div t-if="is_connect_page" class="av-connect-actions">
                 <a href="/connect/add" class="av-connect-add-btn">List your business</a>
@@ -102,11 +92,6 @@
                         <li>
                             <a href="/connect/quote" t-att-class="'active' if active_nav == 'quote' else None">
                                 <i class="fa fa-paper-plane"/><span>Get quotes</span>
-                            </a>
-                        </li>
-                        <li>
-                            <a href="/connect/jobs" t-att-class="'active' if active_nav == 'jobs' else None">
-                                <i class="fa fa-briefcase"/><span>Jobs</span>
                             </a>
                         </li>
                         <li t-foreach="connect_nav_categories" t-as="nav_category">

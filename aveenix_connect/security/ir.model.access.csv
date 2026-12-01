@@ -27,10 +27,6 @@ access_connect_licence_type_portal,connect.licence.type.portal,model_connect_lic
 access_connect_licence_type_employee,connect.licence.type.employee,model_connect_licence_type,base.group_user,1,0,0,0
 access_connect_licence_type_manager,connect.licence.type.manager,model_connect_licence_type,group_connect_manager,1,1,1,1
 access_connect_licence_user,connect.licence.user,model_connect_licence,group_connect_user,1,1,1,1
-access_connect_job_public,connect.job.public,model_connect_job,base.group_public,1,0,0,0
-access_connect_job_portal,connect.job.portal,model_connect_job,base.group_portal,1,0,0,0
-access_connect_job_employee,connect.job.employee,model_connect_job,base.group_user,1,0,0,0
-access_connect_job_user,connect.job.user,model_connect_job,group_connect_user,1,1,1,1
 access_connect_nzbn_import_user,connect.nzbn.import.user,model_connect_nzbn_import,group_connect_user,1,0,0,0
 access_connect_nzbn_import_manager,connect.nzbn.import.manager,model_connect_nzbn_import,group_connect_manager,1,1,1,1
 access_connect_nzbn_search_manager,connect.nzbn.search.manager,model_connect_nzbn_search,group_connect_manager,1,1,1,1

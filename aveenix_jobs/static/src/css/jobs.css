@@ -1,0 +1,426 @@
+/* Aveenix Jobs — built on the Aveenix theme tokens (--av-red, --av-white,
+   --av-light, --av-border, --av-text, --av-gray, --av-yellow), so the brand
+   colour picker and dark mode ([data-theme="dark"]) apply here exactly as on
+   the shop, Connect and Freight. */
+
+/* ── Header on jobs pages ──────────────────────────────────────────── */
+/* Keep the Jobs actions and the shop's Login / account menu; hide the
+   shop's favourites, wishlist, compare and cart. */
+.av-header-actions:has(> .av-jobs-actions) > *:not(.av-jobs-actions):not(.avj-header-action):not(.av-account-action) {
+    display: none !important;
+}
+.avj-header-icon { position: relative; display: inline-block; }
+.av-jobs-actions { display: flex; align-items: center; gap: 16px; }
+.av-jobs-post-btn {
+    background: var(--av-red);
+    color: #fff !important;
+    padding: 9px 18px;
+    border-radius: var(--av-radius);
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.av-jobs-post-btn:hover { background: var(--av-red-dark); }
+.avj-header-search .avj-header-where { flex: 0 1 38%; border-left: 1px solid var(--av-border); }
+
+/* Same red sticky bar as the News nav. */
+.av-cat-nav.av-jobs-nav {
+    background: var(--av-red) !important;
+    position: sticky;
+    top: 0;
+    z-index: 1050;
+    border-bottom: 2px solid rgba(0, 0, 0, .15);
+}
+.av-jobs-nav .av-cat-menu { overflow-x: auto; scrollbar-width: none; }
+.av-jobs-nav .av-cat-menu a { display: flex; align-items: center; gap: 6px; color: #fff !important; white-space: nowrap; }
+.av-jobs-nav .av-cat-menu a:hover,
+.av-jobs-nav .av-cat-menu a.active { background: rgba(0, 0, 0, .15) !important; }
+@media (max-width: 991px) {
+    .av-jobs-actions .av-jobs-post-btn { display: none; }
+    .avj-header-search .avj-header-where { display: none; }
+}
+
+/* ── Building blocks ───────────────────────────────────────────────── */
+.av-jobs-page { background: var(--av-white); color: var(--av-text); }
+.avj-container { max-width: 1240px; margin: 0 auto; padding: 0 16px; }
+.avj-section { padding: 48px 0; }
+.avj-section-alt { background: var(--av-light); }
+.avj-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 24px; }
+.avj-section-head h2 { font-size: clamp(22px, 2.6vw, 30px); font-weight: 700; margin: 0; color: var(--av-dark); }
+.avj-section-head a { color: var(--av-red); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.avj-eyebrow { display: inline-block; color: var(--av-yellow); font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.avj-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--av-red);
+    color: #fff !important;
+    border: 2px solid var(--av-red);
+    border-radius: var(--av-radius);
+    padding: 11px 22px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background .2s, color .2s;
+}
+.avj-btn:hover { background: var(--av-red-dark); border-color: var(--av-red-dark); }
+.avj-btn-lg { padding: 14px 32px; font-size: 16px; }
+.avj-btn-light { background: #fff; color: var(--av-red) !important; border-color: #fff; }
+.avj-btn-light:hover { background: rgba(255, 255, 255, .88); border-color: transparent; }
+.avj-btn-outline { background: transparent; border-color: #fff; }
+.avj-btn-outline:hover { background: rgba(255, 255, 255, .12); border-color: #fff; }
+.avj-link { color: var(--av-red); font-weight: 600; font-size: 14px; text-decoration: none; }
+.avj-breadcrumb { font-size: 13px; opacity: .85; margin-bottom: 10px; }
+.avj-breadcrumb a { color: inherit; text-decoration: underline; }
+.avj-note { color: var(--av-gray); }
+.avj-prewrap { white-space: pre-line; }
+.av-jobs-page .form-control,
+.av-jobs-page .form-select { background-color: var(--av-white); color: var(--av-text); border-color: var(--av-border); }
+.avj-panel { background: var(--av-white); border: 1px solid var(--av-border); border-radius: 10px; padding: 22px; }
+.avj-panel h2 { font-size: 19px; font-weight: 700; color: var(--av-dark); margin: 0 0 14px; }
+.avj-empty { text-align: center; padding: 40px 0; color: var(--av-gray); }
+.avj-empty > i { font-size: 48px; color: var(--av-red); }
+.avj-empty h3 { color: var(--av-dark); margin: 12px 0 8px; }
+.avj-empty .avj-btn { margin-top: 12px; }
+.avj-pager { margin-top: 24px; display: flex; justify-content: center; }
+
+/* Company logos and candidate photos */
+.avj-logo, .avj-avatar {
+    flex-shrink: 0;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--av-red) 8%, transparent);
+    color: var(--av-red);
+    font-size: 24px;
+}
+.avj-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.avj-avatar { border-radius: 50%; }
+.avj-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.avj-logo-lg, .avj-avatar-lg { width: 72px; height: 72px; font-size: 30px; }
+.avj-logo-xl { width: 104px; height: 104px; font-size: 42px; border: 3px solid #fff; }
+
+/* ── Hero + search ─────────────────────────────────────────────────── */
+.avj-hero {
+    background:
+        radial-gradient(circle at 85% 20%, rgba(255, 255, 255, .12), transparent 45%),
+        linear-gradient(135deg, var(--av-red-dim) 0%, var(--av-red) 55%, var(--av-red-dark) 100%);
+    color: #fff;
+    padding: 64px 0 56px;
+    text-align: center;
+}
+.avj-hero h1 { font-size: clamp(30px, 4.4vw, 50px); font-weight: 800; line-height: 1.1; margin: 10px 0 12px; color: #fff; }
+.avj-hero p { font-size: 17px; opacity: .92; margin: 0 auto 28px; max-width: 640px; }
+.avj-hero-left { text-align: left; }
+.avj-hero-left p { margin-left: 0; }
+.avj-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.avj-search {
+    display: flex;
+    gap: 8px;
+    max-width: 860px;
+    margin: 0 auto;
+    background: var(--av-white);
+    border-radius: 12px;
+    padding: 8px;
+    box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .5);
+}
+.avj-search-field { flex: 1; display: flex; align-items: center; gap: 10px; margin: 0; padding: 0 14px; color: var(--av-gray); }
+.avj-search-field + .avj-search-field { border-left: 1px solid var(--av-border); }
+.avj-search-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--av-text);
+    font-size: 15px;
+    padding: 12px 0;
+}
+.avj-hero-links { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; font-size: 14px; }
+.avj-hero-links span { opacity: .8; }
+.avj-hero-links a { color: #fff; text-decoration: underline; }
+
+/* ── Classifications ───────────────────────────────────────────────── */
+.avj-classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.avj-class {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    align-items: center;
+    background: var(--av-white);
+    border: 1px solid var(--av-border);
+    border-radius: 10px;
+    padding: 14px;
+    color: var(--av-text) !important;
+    text-decoration: none !important;
+    transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.avj-class:hover { transform: translateY(-2px); box-shadow: var(--av-shadow); border-color: var(--av-red); }
+.avj-class-icon {
+    grid-row: 1 / 3;
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    color: var(--av-red);
+    background: color-mix(in srgb, var(--av-red) 10%, transparent);
+}
+.avj-class-name { font-weight: 600; color: var(--av-dark); line-height: 1.25; }
+.avj-class small { color: var(--av-gray); }
+
+/* ── Job cards ─────────────────────────────────────────────────────── */
+.avj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+.avj-list { display: grid; gap: 14px; }
+.avj-job-card {
+    position: relative;  /* for the title's stretched link */
+    display: flex;
+    gap: 16px;
+    background: var(--av-white);
+    border: 1px solid var(--av-border);
+    border-radius: 10px;
+    padding: 18px;
+    transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.avj-job-card:hover { transform: translateY(-2px); box-shadow: var(--av-shadow); border-color: var(--av-red); }
+.avj-job-body { flex: 1; min-width: 0; }
+.avj-job-body h3 { font-size: 17px; font-weight: 700; margin: 0 0 2px; color: var(--av-dark); }
+.avj-job-body h3 a { color: inherit; text-decoration: none; }
+.avj-stretched::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+.avj-job-company { color: var(--av-text); font-size: 14px; }
+.avj-job-meta { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--av-gray); }
+.avj-job-meta i { color: var(--av-red); }
+.avj-job-pay { margin-top: 6px; font-weight: 600; font-size: 14px; color: var(--av-dark); }
+.avj-job-highlights { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: var(--av-text); }
+.avj-job-highlights li::marker { color: var(--av-red); }
+.avj-job-highlights-lg { font-size: 16px; margin: 0 0 18px; padding: 14px 14px 14px 32px; background: var(--av-light); border-radius: 8px; }
+.avj-job-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--av-gray); }
+
+/* Save (heart) button, above the card's stretched link. */
+.avj-save-form { position: relative; z-index: 2; margin: 0; }
+.avj-save {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--av-border);
+    border-radius: 50%;
+    background: var(--av-white);
+    color: var(--av-gray);
+    font-size: 16px;
+    cursor: pointer;
+    transition: color .2s, border-color .2s;
+}
+.avj-save:hover, .avj-save.is-saved { color: var(--av-red); border-color: var(--av-red); }
+.avj-save-labelled {
+    width: auto;
+    height: auto;
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    border-radius: var(--av-radius);
+    padding: 11px 18px;
+    border: 2px solid #fff;
+    background: transparent;
+    color: #fff;
+    font-weight: 600;
+    font-size: 15px;
+}
+.avj-save-labelled:hover, .avj-save-labelled.is-saved { background: rgba(255, 255, 255, .12); color: #fff; border-color: #fff; }
+
+/* ── Companies ─────────────────────────────────────────────────────── */
+.avj-companies { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+.avj-company-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    background: var(--av-white);
+    border: 1px solid var(--av-border);
+    border-radius: 12px;
+    padding: 22px 14px;
+    color: var(--av-text) !important;
+    text-decoration: none !important;
+    transition: transform .2s, box-shadow .2s, border-color .2s;
+}
+.avj-company-tile:hover { transform: translateY(-3px); box-shadow: var(--av-shadow); border-color: var(--av-red); }
+.avj-company-tile .avj-logo { margin-bottom: 6px; }
+.avj-company-tile strong { color: var(--av-dark); font-size: 15px; }
+.avj-company-tile small { color: var(--av-gray); }
+.avj-company-jobs { color: var(--av-red); font-weight: 600; font-size: 13px; }
+.avj-inline-search { display: flex; gap: 8px; max-width: 480px; margin-top: 18px; }
+
+/* ── Steps, features, CTA ──────────────────────────────────────────── */
+.avj-steps { list-style: none; counter-reset: step; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.avj-steps-4 { grid-template-columns: repeat(4, 1fr); }
+.avj-steps li { counter-increment: step; background: var(--av-white); border: 1px solid var(--av-border); border-radius: 10px; padding: 22px; }
+.avj-steps li::before {
+    content: counter(step);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--av-red);
+    color: #fff;
+    font-weight: 700;
+    margin-bottom: 12px;
+}
+.avj-steps strong { color: var(--av-dark); font-size: 16px; }
+.avj-steps p { color: var(--av-gray); margin: 6px 0 0; }
+.avj-features { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+.avj-features i { font-size: 26px; color: var(--av-red); }
+.avj-features h3 { font-size: 17px; font-weight: 700; color: var(--av-dark); margin: 10px 0 6px; }
+.avj-features p { color: var(--av-gray); margin: 0; }
+.avj-cta { background: linear-gradient(135deg, var(--av-red) 0%, var(--av-red-dark) 100%); color: #fff; padding: 44px 0; }
+.avj-cta .avj-container { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.avj-cta h2 { color: #fff; font-weight: 700; margin: 0 0 6px; }
+.avj-cta p { margin: 0; opacity: .9; }
+
+/* ── Results ───────────────────────────────────────────────────────── */
+.avj-page-head { background: linear-gradient(135deg, var(--av-red) 0%, var(--av-red-dark) 100%); color: #fff; padding: 36px 0; }
+.avj-page-head h1 { color: #fff; font-weight: 800; font-size: clamp(24px, 3.2vw, 36px); margin: 0 0 6px; }
+.avj-page-head p { margin: 0; opacity: .9; }
+.avj-results { display: grid; grid-template-columns: 270px 1fr; gap: 28px; align-items: start; }
+.avj-results-main { min-width: 0; }
+.avj-filters { position: sticky; top: 64px; }
+.avj-filters form { background: var(--av-white); border: 1px solid var(--av-border); border-radius: 10px; padding: 18px; }
+.avj-filters h2 { font-size: 16px; font-weight: 700; color: var(--av-dark); margin: 0 0 4px; }
+.avj-filters label { font-size: 13px; font-weight: 600; margin: 12px 0 4px; display: block; }
+.avj-filters fieldset { margin: 14px 0 0; }
+.avj-filters legend { font-size: 13px; font-weight: 600; float: none; margin: 0 0 2px; }
+/* Filter toggle, for phones only; .avj-filters scopes it past .avj-filters label. */
+.avj-filters .avj-filters-check, .avj-filters .avj-filters-btn { display: none; }
+.avj-radio { display: flex; align-items: center; gap: 8px; font-weight: 400 !important; margin: 6px 0 !important; cursor: pointer; }
+.avj-sortbar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 14px; font-size: 14px; color: var(--av-gray); }
+.avj-sortbar a { padding: 4px 12px; border-radius: 999px; color: var(--av-text); text-decoration: none; border: 1px solid var(--av-border); }
+.avj-sortbar a.active { background: var(--av-red); border-color: var(--av-red); color: #fff; }
+
+/* ── Job and company pages ─────────────────────────────────────────── */
+.avj-preview-bar { background: var(--av-yellow); color: #1a1a1a; padding: 10px 0; font-size: 14px; }
+.avj-preview-bar a { color: #1a1a1a; font-weight: 600; text-decoration: underline; margin-left: 6px; }
+.avj-job-head, .avj-company-head { background: linear-gradient(135deg, var(--av-red) 0%, var(--av-red-dark) 100%); color: #fff; padding: 32px 0 28px; }
+.avj-company-head.has-cover {
+    position: relative;
+    background-size: cover;
+    background-position: center;
+    padding-top: 120px;
+    isolation: isolate;
+}
+.avj-company-head.has-cover::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, #000 65%, transparent) 100%);
+}
+.avj-job-title { display: flex; gap: 20px; align-items: center; }
+.avj-job-head h1, .avj-company-head h1 { color: #fff; font-weight: 800; font-size: clamp(26px, 3.6vw, 40px); margin: 0 0 4px; }
+.avj-job-head .avj-job-meta, .avj-company-head .avj-job-meta { color: rgba(255, 255, 255, .92); font-size: 14px; }
+.avj-job-head .avj-job-meta i, .avj-company-head .avj-job-meta i { color: #fff; opacity: .85; }
+.avj-job-head-company { color: #fff !important; font-size: 17px; font-weight: 600; text-decoration: underline; }
+.avj-tagline { margin: 0; opacity: .92; font-size: 16px; }
+.avj-job-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.avj-job-grid { display: grid; grid-template-columns: 1fr 360px; gap: 28px; align-items: start; }
+.avj-job-main, .avj-job-side { display: grid; gap: 20px; min-width: 0; }
+.avj-richtext { line-height: 1.65; }
+.avj-richtext p { margin: 0 0 12px; }
+.avj-richtext ul { margin: 0 0 12px; padding-left: 22px; }
+.avj-apply-box { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.avj-apply-box h2 { margin-bottom: 4px; }
+.avj-apply-box p { margin: 0; color: var(--av-gray); }
+.avj-facts { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.avj-facts dt { color: var(--av-gray); font-weight: 500; }
+.avj-facts dd { margin: 0; color: var(--av-dark); font-weight: 600; }
+.avj-company-card-head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.avj-company-card-head strong { display: block; color: var(--av-dark); }
+.avj-company-card-head small { color: var(--av-gray); }
+.avj-contact { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
+.avj-contact li { display: flex; gap: 10px; word-break: break-word; }
+.avj-contact i { color: var(--av-red); width: 16px; margin-top: 3px; flex-shrink: 0; }
+.avj-contact a { color: var(--av-red); }
+
+/* ── Forms (apply, My Account) ─────────────────────────────────────── */
+.avj-form { max-width: 920px; margin: 0 auto; }
+.avj-form fieldset { border: 1px solid var(--av-border); border-radius: 10px; padding: 24px; margin-bottom: 24px; background: var(--av-white); }
+.avj-form legend { float: none; width: auto; font-size: 18px; font-weight: 700; padding: 0 8px; margin: 0 0 8px -8px; color: var(--av-dark); }
+.avj-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
+.avj-field-full { grid-column: 1 / -1; }
+.avj-field > label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.avj-field .avj-note { display: block; margin-top: 4px; font-size: 13px; }
+.avj-photo-field { display: flex; gap: 16px; align-items: center; }
+.avj-pick { display: flex; flex-wrap: wrap; gap: 10px; }
+.avj-pick-item { position: relative; margin: 0; cursor: pointer; }
+.avj-pick-item input { position: absolute; opacity: 0; }
+.avj-pick-item span { display: inline-block; border: 1px solid var(--av-border); border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 400; }
+.avj-pick-item input:checked + span { border-color: var(--av-red); background: var(--av-red); color: #fff; }
+.avj-pick-item input:focus-visible + span { outline: 2px solid var(--av-red); outline-offset: 2px; }
+.avj-pick.is-invalid .avj-pick-item span { border-color: var(--bs-danger, #dc3545); }
+.avj-me { display: flex; gap: 14px; align-items: center; }
+.avj-form-submit { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.avj-form-submit p { margin: 0; }
+.avj-form-portal { max-width: none; }
+.avj-form-portal legend { font-size: 16px; }
+
+/* My Account blocks */
+.avj-portal-lines { margin-top: 32px; }
+.avj-portal-block { border: 1px solid var(--av-border); border-radius: 10px; padding: 18px 20px; margin-bottom: 18px; background: var(--av-white); }
+.avj-portal-block h5 { font-weight: 700; margin-bottom: 12px; }
+.avj-portal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.avj-timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; }
+.avj-timeline li { border-left: 3px solid var(--av-red); padding-left: 14px; }
+.avj-skills { display: flex; flex-wrap: wrap; gap: 6px; }
+.avj-skills span { background: var(--av-light); border: 1px solid var(--av-border); border-radius: 999px; padding: 3px 12px; font-size: 13px; }
+.avj-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
+.avj-stage-bar span { font-weight: 600; margin-right: 4px; }
+.avj-stage-filter { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.avj-stage-filter a { border: 1px solid var(--av-border); border-radius: 999px; padding: 4px 14px; font-size: 14px; text-decoration: none; color: inherit; }
+.avj-stage-filter a span { color: var(--av-gray); margin-left: 4px; }
+.avj-stage-filter a.active { background: var(--av-red); border-color: var(--av-red); color: #fff; }
+.avj-stage-filter a.active span { color: #fff; }
+.avj-withdraw { margin-bottom: 18px; }
+.avj-withdraw summary { cursor: pointer; color: var(--av-gray); }
+
+/* ── Responsive ────────────────────────────────────────────────────── */
+@media (max-width: 991px) {
+    .avj-results, .avj-job-grid { grid-template-columns: 1fr; }
+    .avj-filters { position: static; }
+    .avj-filters .avj-filters-check { display: block; position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .avj-filters .avj-filters-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px solid var(--av-border);
+        border-radius: 10px;
+        padding: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        background: var(--av-white);
+    }
+    .avj-filters form { display: none; margin-top: 10px; }
+    .avj-filters-check:checked ~ form { display: block; }
+    .avj-filters-check:focus-visible + .avj-filters-btn { outline: 2px solid var(--av-red); outline-offset: 2px; }
+    .avj-steps, .avj-steps-4, .avj-features { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 767px) {
+    .avj-section { padding: 36px 0; }
+    .avj-hero { padding: 44px 0; }
+    .avj-search { flex-direction: column; }
+    .avj-search-field + .avj-search-field { border-left: 0; border-top: 1px solid var(--av-border); }
+    .avj-grid { grid-template-columns: 1fr; }
+    .avj-form-grid, .avj-portal-grid { grid-template-columns: 1fr; }
+    .avj-form fieldset { padding: 18px; }
+    .avj-steps, .avj-steps-4, .avj-features { grid-template-columns: 1fr; }
+    .avj-job-title { align-items: flex-start; }
+    .avj-logo-lg { width: 60px; height: 60px; font-size: 26px; }
+    .avj-logo-xl { width: 80px; height: 80px; font-size: 32px; }
+}

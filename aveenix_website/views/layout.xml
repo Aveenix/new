@@ -307,9 +307,11 @@
                             <span>Compare</span>
                         </a>
                         <!-- av-account-action: sister sites (Freight) keep this
-                             one action when they swap out the shop's actions. -->
+                             one action when they swap out the shop's actions.
+                             They pass av_login_url to come back to the page
+                             the visitor was on after logging in. -->
                         <t t-if="request.env.user._is_public()">
-                            <a href="/web/login" class="av-header-action av-account-action">
+                            <a t-att-href="av_login_url or '/web/login'" class="av-header-action av-account-action">
                                 <i class="fa fa-user"/>
                                 <span>Login</span>
                             </a>

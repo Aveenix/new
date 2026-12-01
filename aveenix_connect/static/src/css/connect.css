@@ -457,17 +457,13 @@
 .avc-portal-photo img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; }
 .avc-hours-edit th { font-weight: 500; width: 120px; }
 
-/* ── Trust badges, services, jobs, report ──────────────────────────── */
+/* ── Trust badges, services, report ──────────────────────────── */
 .avc-badge-trust { background: #fff; color: var(--av-green, #1e8e3e); margin-right: 4px; }
 .avc-badge-on-light { background: color-mix(in srgb, var(--av-green, #1e8e3e) 12%, transparent); }
 .avc-verified-tick { color: var(--av-green, #1e8e3e); font-size: 15px; margin-left: 4px; }
 .avc-services { list-style: none; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; }
 .avc-services i { color: var(--av-red); margin-right: 6px; }
 .avc-areas { margin: 0; color: var(--av-gray); }
-.avc-biz-jobs { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
-.avc-biz-jobs a { color: var(--av-red); font-weight: 600; text-decoration: none; }
-.avc-biz-jobs small { display: block; color: var(--av-gray); }
-.avc-job-description { white-space: pre-line; }
 .avc-report summary { cursor: pointer; font-weight: 600; color: var(--av-gray); }
 .avc-report summary i { color: var(--av-red); margin-right: 6px; }
 .avc-hero-quote { margin-top: 18px; }

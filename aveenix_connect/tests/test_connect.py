@@ -112,12 +112,11 @@ class TestConnect(HttpCase):
         self.assertIn('av-logo-connect', res.text)
         self.assertIn('av-connect-nav', res.text)
         self.assertIn('<a href="/connect">Aveenix Connect</a>', res.text)
-        # Footer: Connect after Home in "Explore Aveenix", Jobs in "Our Services".
+        # Footer: Connect after Home in "Explore Aveenix".
         footer = res.text[res.text.index('av-footer-main'):]
         self.assertLess(footer.index('>Home<'), footer.index('>Aveenix Connect<'))
         self.assertLess(footer.index('>Aveenix Connect<'), footer.index('>Aveenix Digital<'))
-        self.assertIn('<a href="/connect/jobs">Aveenix Jobs</a>', footer)
-        self.assertLess(footer.index('>Aveenix Jobs<'), footer.index('Aveenix Marketplace'))
+        self.assertNotIn('/connect/jobs', res.text)
         self.assertNotIn('av-shop-nav', res.text)
 
         res = self.url_open('/connect/search?what=plumb&where=auck')
@@ -163,11 +162,10 @@ class TestConnect(HttpCase):
         self.assertIn('av-freight-nav', res.text)
         self.assertNotIn('av-logo-connect', res.text)
         self.assertNotIn('av-shop-nav', res.text)
-        # Footer "Our Services", alphabetical: Automotive, Freight, Jobs, Marketplace.
+        # Footer "Our Services", alphabetical: Automotive, Freight, Marketplace.
         footer = res.text[res.text.index('av-footer-main'):]
         self.assertLess(footer.index('Aveenix Automotive'), footer.index('>Aveenix Freight<'))
-        self.assertLess(footer.index('>Aveenix Freight<'), footer.index('>Aveenix Jobs<'))
-        self.assertLess(footer.index('>Aveenix Jobs<'), footer.index('Aveenix Marketplace'))
+        self.assertLess(footer.index('>Aveenix Freight<'), footer.index('Aveenix Marketplace'))
 
     def test_review(self):
         url = '/connect/business/%s/review' % self.plumber.id
@@ -421,45 +419,6 @@ class TestConnect(HttpCase):
         res = self.url_open('/connect')
         self.assertIn('How do I claim my business?', res.text)
         self.assertIn('href="/connect/quote"', res.text)
-        self.assertIn('href="/connect/jobs"', res.text)
-
-    # ── Jobs ─────────────────────────────────────────────────────────────
-
-    def test_jobs(self):
-        self.authenticate('connect_owner', 'connect_owner')
-        self._post('/my/connect/jobs/new', {
-            'business_id': str(self.plumber.id), 'name': 'Apprentice Plumber', 'employment_type': 'full_time',
-            'description': 'Learn the trade with us.', 'pay': '$25 per hour'})
-        job = self.env['connect.job'].search([('business_id', '=', self.plumber.id)])
-        self.assertEqual(job.name, 'Apprentice Plumber')
-        self.assertEqual(job.city, 'Auckland')  # defaults to the business's city
-        # Owners cannot post for a listing that is not theirs.
-        self._post('/my/connect/jobs/new', {
-            'business_id': str(self.unclaimed.id), 'name': 'Sparky', 'employment_type': 'full_time',
-            'description': 'x'})
-        self.assertFalse(self.env['connect.job'].search([('business_id', '=', self.unclaimed.id)]))
-
-        self.authenticate(None, None)
-        self.assertIn('Apprentice Plumber', self.url_open('/connect/jobs?where=auckland').text)
-        page = self.url_open(job._website_url()).text
-        self.assertIn('"@type": "JobPosting"', page)
-        self._post('/connect/jobs/%s/apply' % job.id, {
-            'name': 'Ana Applicant', 'email': 'ana@example.com', 'message': 'Keen to learn.'})
-        application = job.message_ids[0]
-        self.assertIn('Ana Applicant', application.body)
-        self.assertIn(self.owner.partner_id, application.partner_ids)
-
-        # Closed ads, and ads past their closing date, are not public.
-        job.date_closing = fields.Date.today() - timedelta(days=1)
-        self.assertNotIn('Apprentice Plumber', self.url_open('/connect/jobs').text)
-        self.assertNotEqual(self.url_open(job._website_url()).status_code, 200)
-        self.env['connect.job']._cron_close_expired()
-        self.assertFalse(job.active)
-        job.write({'date_closing': False, 'active': True})
-        self.authenticate('connect_owner', 'connect_owner')
-        self._post('/my/connect/jobs/%s/toggle' % job.id, {})
-        self.assertFalse(job.active)
-        self.assertNotIn('Apprentice Plumber', self.url_open('/connect/jobs').text)
 
     # ── NZBN ─────────────────────────────────────────────────────────────
 

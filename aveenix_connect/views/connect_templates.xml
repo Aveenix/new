@@ -138,7 +138,6 @@
                             <ul>
                                 <li>add your logo, photos, services, hours and service areas</li>
                                 <li>receive quote requests from local customers</li>
-                                <li>post job ads on <a href="/connect/jobs">Aveenix Jobs</a></li>
                                 <li>sell products on Aveenix Marketplace (coming soon)</li>
                                 <li>earn trust badges, such as Verified Business and Licensed Builder</li>
                             </ul>
@@ -570,16 +569,6 @@
                                 </table>
                             </section>
 
-                            <section t-if="jobs" class="avc-panel">
-                                <h2>Jobs</h2>
-                                <ul class="avc-biz-jobs">
-                                    <li t-foreach="jobs" t-as="job">
-                                        <a t-att-href="job._website_url()" t-out="job.name"/>
-                                        <small t-out="job.city or business.city"/>
-                                    </li>
-                                </ul>
-                            </section>
-
                             <section t-if="business.owner_id and not is_owner" class="avc-panel" id="avc-enquiry">
                                 <h2>Send an enquiry</h2>
                                 <form method="post" t-attf-action="/connect/business/#{business.id}/enquiry" class="avc-enquiry">
@@ -857,7 +846,7 @@
                         <p>
                             <t t-out="len(businesses)"/> <t t-if="len(businesses) == 1">business</t><t t-else="">businesses</t> saved.
                             <t t-if="request.env.user._is_public()">
-                                Saved in this browser: <a t-att-href="connect_login_url" class="text-white text-decoration-underline">log in</a>
+                                Saved in this browser: <a t-att-href="av_login_url" class="text-white text-decoration-underline">log in</a>
                                 to keep them on your account.
                             </t>
                         </p>
@@ -982,14 +971,6 @@
                                         <th scope="row">Website</th>
                                         <td t-foreach="businesses" t-as="business">
                                             <a t-if="business.business_url" t-att-href="business.business_url" target="_blank" rel="noopener nofollow">Visit website</a>
-                                            <span t-else="" class="text-muted">—</span>
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <th scope="row">Jobs</th>
-                                        <td t-foreach="businesses" t-as="business">
-                                            <t t-set="job_count" t-value="open_jobs.get(business, 0)"/>
-                                            <a t-if="job_count" t-att-href="business.website_url" t-out="'%s open' % job_count"/>
                                             <span t-else="" class="text-muted">—</span>
                                         </td>
                                     </tr>
