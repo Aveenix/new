@@ -349,17 +349,27 @@ class ConnectBusiness(models.Model):
 
     # ── NZBN register ────────────────────────────────────────────────────
 
-    def _apply_nzbn(self, entity):
+    def _apply_nzbn(self, entity, synced=True):
         """Update the listing from its NZBN register entry. Once a listing has
         an owner, their details win: the register only fills empty fields.
-        A business no longer registered is taken off the website."""
+        A business no longer registered is taken off the website.
+
+        `synced` stamps the listing as refreshed from the API, which then
+        leaves it for a month. The bulk data file passes False: it has no
+        phone or email, so the API refresh should still come by for those."""
         self.ensure_one()
         client = self.env['connect.nzbn.client']
         values = client.listing_values(entity)
         values.pop('nzbn', None)
         if self.owner_id:
             values = {field: value for field, value in values.items() if not self[field]}
-        values['nzbn_synced_on'] = fields.Datetime.now()
+        # Only what changed, so an unchanged entry writes (and tracks) nothing.
+        values = {
+            field: value for field, value in values.items()
+            if (self[field].id if self._fields[field].type == 'many2one' else self[field]) != value
+        }
+        if synced:
+            values['nzbn_synced_on'] = fields.Datetime.now()
         if not client.is_registered(entity) and self.is_published:
             values['is_published'] = False
             self.message_post(

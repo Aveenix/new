@@ -4,6 +4,7 @@ from . import connect_google_client
 from . import connect_job
 from . import connect_lead
 from . import connect_licence
+from . import connect_nzbn_bulk
 from . import connect_nzbn_client
 from . import connect_nzbn_import
 from . import connect_report

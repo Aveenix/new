@@ -27,7 +27,9 @@
               groups="group_connect_manager"/>
     <menuitem id="menu_connect_nzbn_search" name="Import from NZBN" parent="menu_connect_nzbn"
               action="action_connect_nzbn_search" sequence="10"/>
-    <menuitem id="menu_connect_nzbn_imports" name="Bulk Imports" parent="menu_connect_nzbn"
+    <menuitem id="menu_connect_nzbn_bulk" name="Bulk Data Files" parent="menu_connect_nzbn"
+              action="action_connect_nzbn_bulk" sequence="15"/>
+    <menuitem id="menu_connect_nzbn_imports" name="API Imports" parent="menu_connect_nzbn"
               action="action_connect_nzbn_import" sequence="20"/>
 
     <menuitem id="menu_connect_config" name="Configuration" parent="menu_connect_root"

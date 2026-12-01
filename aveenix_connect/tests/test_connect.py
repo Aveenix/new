@@ -1,7 +1,9 @@
 import base64
+import csv
 import io
 import json
 import re
+import zipfile
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
@@ -9,7 +11,7 @@ import requests
 from PIL import Image
 
 from odoo import fields, http
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.aveenix_connect.models.connect_google_client import PARAM_API_KEY
@@ -43,6 +45,30 @@ NZBN_ENTITY = {
 
 def _response(body, status=200):
     return Mock(status_code=status, json=Mock(return_value=body), text=json.dumps(body))
+
+
+def _bulk_zip(core, addresses, industries, trading_names=(), websites=()):
+    """A Companies Office bulk data zip with the given rows (NZBN first)."""
+    files = {
+        'companies_core_data.csv': (['NZBN', 'COMPANY_IDENTIFIER', 'ENTITY_NAME', 'REGISTRATION_DATE',
+                                     'REMOVAL_DATE', 'ENTITY_TYPE', 'ENTITY_STATUS'], core),
+        'companies_public_address.csv': (['NZBN', 'ENTITY_NAME', 'TYPE', 'START_DATE', 'ADDRESS_PAF_ID',
+                                          'ADDRESS_CARE_OF', 'ADDRESS_1', 'ADDRESS_2', 'ADDRESS_3', 'ADDRESS_4',
+                                          'ADDRESS_POSTCODE', 'ADDRESS_COUNTRY'], addresses),
+        'companies_business_industry_classification.csv': (
+            ['NZBN', 'ENTITY_NAME', 'START_DATE', 'INDUSTRY_CLASSIFICATION_CODE',
+             'INDUSTRY_CLASSIFICATION_DESCRIPTION'], industries),
+        'companies_trading_name.csv': (['NZBN', 'ENTITY_NAME', 'START_DATE', 'TRADING_NAME'], trading_names),
+        'companies_website.csv': (['NZBN', 'ENTITY_NAME', 'START_DATE', 'WEBSITE'], websites),
+        'companies_director.csv': (['NZBN', 'ENTITY_NAME', 'FIRST_NAME', 'LAST_NAME'], [['1', 'X', 'Not', 'Read']]),
+    }
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, (header, rows) in files.items():
+            text = io.StringIO()
+            csv.writer(text).writerows([header, *rows])
+            archive.writestr(name, text.getvalue())
+    return buffer.getvalue()
 
 
 @tagged('post_install', '-at_install')
@@ -508,6 +534,110 @@ class TestConnect(HttpCase):
         self.unclaimed.nzbn = NZBN_ENTITY['nzbn']
         res = self.url_open('/connect/add?nzbn=%s' % NZBN_ENTITY['nzbn'])
         self.assertIn(self.unclaimed.website_url, res.url)
+
+    def test_nzbn_bulk_file(self):
+        # Applied in one go here; in the cron each batch commits.
+        self.patch(self.registry['ir.cron'], '_commit_progress',
+                   lambda cron, processed=0, remaining=None, **kwargs: 1)
+        trades = self.category
+        cafes = self.env.ref('aveenix_connect.category_restaurants')
+        self.assertIn('E', trades._industry_code_list())  # starter codes set at install
+        with self.assertRaises(ValidationError):
+            trades.industry_codes = 'E, 323'
+
+        Business = self.env['connect.business']
+        self.plumber.write({'nzbn': '9429000000031', 'street': 'Owner St'})  # owned
+        self.unclaimed.nzbn = '9429000000048'  # its company is in liquidation now
+        nz = 'NEW ZEALAND'
+        data = _bulk_zip(
+            core=[
+                ['9429000000017', '1', 'HARBOUR ROOFING NZ LIMITED', '', '', 'LTD', 'Registered'],
+                ['9429000000024', '2', 'KAURI CAFE LIMITED', '', '', 'LTD', 'Registered'],
+                ['9429000000031', '3', 'KIWI PLUMBING LIMITED', '', '', 'LTD', 'Registered'],
+                ['9429000000048', '4', 'HARBOUR ELECTRICAL LIMITED', '', '', 'LTD', 'In Liquidation'],
+                ['9429000000055', '5', 'FAMILY TRUSTEE LIMITED', '', '', 'LTD', 'Registered'],
+                ['9429000000062', '6', 'SYDNEY BUILDERS LIMITED', '', '', 'ASIC', 'Registered'],
+                ['9429000000079', '7', 'OLD ROOFERS LIMITED', '', '', 'LTD', 'Removed'],
+                ['9429000000086', '8', 'KIWI FREIGHT LIMITED', '', '', 'LTD', 'Registered'],
+            ],
+            addresses=[
+                ['9429000000017', '', 'POSTAL', '', '', '', 'PO Box 1', '', 'Auckland', '', '1140', nz],
+                ['9429000000017', '', 'OFFICE', '', '', '', '12 Beach Rd', 'Devonport', 'Auckland', '', '0624', nz],
+                ['9429000000024', '', 'POSTAL', '', '', '', 'PO Box 2', 'Kerikeri', '', '', '0245', nz],
+                ['9429000000031', '', 'OFFICE', '', '', '', '1 Pipe Lane', '', 'Wellington', '', '6011', nz],
+                ['9429000000055', '', 'OFFICE', '', '', '', '3 Money St', '', 'Auckland', '', '1010', nz],
+                ['9429000000062', '', 'OFFICE', '', '', '', '1 George St', '', 'Sydney', '', '2000', 'AUSTRALIA'],
+                ['9429000000079', '', 'OFFICE', '', '', '', '9 Gone Rd', '', 'Auckland', '', '1010', nz],
+                ['9429000000086', '', 'OFFICE', '', '', '', '5 Depot Rd', '', 'Hamilton', '', '3200', nz],
+            ],
+            industries=[
+                ['9429000000017', '', '', 'E323110', 'Roofing service'],
+                ['9429000000017', '', '', 'E323910', 'Gutter installation'],
+                ['9429000000024', '', '', 'H451110', 'Cafe operation'],
+                ['9429000000031', '', '', 'E323110', 'Plumbing service'],
+                ['9429000000055', '', '', 'K641965', 'Trustee service'],  # no category takes it
+                ['9429000000062', '', '', 'E301110', 'House construction'],
+                ['9429000000079', '', '', 'E323110', 'Roofing service'],
+                ['9429000000086', '', '', 'I461040', 'Road freight transport service'],
+            ],
+            trading_names=[['9429000000017', '', '', 'Harbour Roofing'],
+                           ['9429000000024', '', '', 'No trading name']],
+            websites=[['9429000000017', '', '', 'harbour-roofing.example.com'],
+                      ['9429000000024', '', '', 'No website']],
+        )
+        with self.assertRaises(UserError):
+            self.env['connect.nzbn.bulk']._create_from_upload('notes.zip', io.BytesIO(b'not a zip'))
+        bulk = self.env['connect.nzbn.bulk']._create_from_upload('bulk.zip', io.BytesIO(data))
+        Bulk = self.env['connect.nzbn.bulk']
+        Bulk._cron_process()  # reads the file into the queue
+        self.assertEqual((bulk.state, bulk.matched_count, bulk.remaining_count), ('running', 4, 5))
+        Bulk._cron_process()  # applies it
+        self.assertEqual(bulk.state, 'done')
+        self.assertEqual((bulk.created_count, bulk.updated_count, bulk.unpublished_count), (3, 1, 1))
+        self.assertFalse(self.env['connect.nzbn.bulk.line'].search([('bulk_id', '=', bulk.id)]))
+
+        roofing = Business.search([('nzbn', '=', '9429000000017')])
+        self.assertRecordValues(roofing, [{
+            'name': 'Harbour Roofing', 'street': '12 Beach Rd', 'street2': 'Devonport', 'city': 'Auckland',
+            'zip': '0624', 'business_url': 'https://harbour-roofing.example.com', 'is_published': True,
+            'services': 'Roofing service\nGutter installation', 'nzbn_synced_on': False,
+        }])
+        self.assertEqual(roofing.category_ids, trades)
+        cafe = Business.search([('nzbn', '=', '9429000000024')])
+        self.assertRecordValues(cafe, [{'name': 'Kauri Cafe Limited', 'city': 'Kerikeri', 'business_url': False}])
+        self.assertEqual(cafe.category_ids, cafes)
+        freight = Business.search([('nzbn', '=', '9429000000086')])
+        self.assertEqual(freight.category_ids, self.env.ref('aveenix_connect.category_transport'))
+        self.assertFalse(Business.search([('nzbn', 'in', ['9429000000055', '9429000000062', '9429000000079'])]))
+        self.assertEqual((self.plumber.name, self.plumber.street), ('Kiwi Plumbing Co', 'Owner St'))
+        self.assertFalse(self.unclaimed.is_published)
+
+        # Next month: nothing is listed twice, and a listing the team took
+        # down stays down.
+        roofing.is_published = False
+        bulk.action_run_again()
+        Bulk._cron_process()
+        Bulk._cron_process()
+        self.assertEqual((bulk.state, bulk.created_count, bulk.updated_count), ('done', 0, 4))
+        self.assertEqual(Business.search_count([('nzbn', '=', '9429000000017')]), 1)
+        self.assertFalse(roofing.is_published)
+
+    def test_nzbn_bulk_upload_page(self):
+        self.authenticate('connect_visitor', 'connect_visitor')
+        self.assertEqual(self.url_open('/connect/nzbn/bulk/upload').status_code, 403)
+        new_test_user(self.env, login='connect_admin', groups='aveenix_connect.group_connect_manager')
+        self.authenticate('connect_admin', 'connect_admin')
+        self.assertEqual(self.url_open('/connect/nzbn/bulk/upload').status_code, 200)
+        token = {'csrf_token': http.Request.csrf_token(self)}
+        res = self.url_open('/connect/nzbn/bulk/upload', data=token,
+                            files={'data_file': ('bulk.zip', b'not a zip', 'application/zip')})
+        self.assertIn('This file is not a zip', res.text)
+        res = self.url_open('/connect/nzbn/bulk/upload', data=token, files={
+            'data_file': ('bulk.zip', _bulk_zip(core=[], addresses=[], industries=[]), 'application/zip')})
+        bulk = self.env['connect.nzbn.bulk'].search([('name', '=', 'bulk.zip')])
+        self.assertEqual(bulk.state, 'waiting')
+        self.assertIn('/odoo/action-aveenix_connect.action_connect_nzbn_bulk/%s' % bulk.id, res.url)
+        self.assertEqual(bulk.attachment_id.res_id, bulk.id)
 
     # ── Owners ───────────────────────────────────────────────────────────
 

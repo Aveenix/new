@@ -35,3 +35,6 @@ access_connect_nzbn_import_user,connect.nzbn.import.user,model_connect_nzbn_impo
 access_connect_nzbn_import_manager,connect.nzbn.import.manager,model_connect_nzbn_import,group_connect_manager,1,1,1,1
 access_connect_nzbn_search_manager,connect.nzbn.search.manager,model_connect_nzbn_search,group_connect_manager,1,1,1,1
 access_connect_nzbn_search_line_manager,connect.nzbn.search.line.manager,model_connect_nzbn_search_line,group_connect_manager,1,1,1,1
+access_connect_nzbn_bulk_user,connect.nzbn.bulk.user,model_connect_nzbn_bulk,group_connect_user,1,0,0,0
+access_connect_nzbn_bulk_manager,connect.nzbn.bulk.manager,model_connect_nzbn_bulk,group_connect_manager,1,1,1,1
+access_connect_nzbn_bulk_line_manager,connect.nzbn.bulk.line.manager,model_connect_nzbn_bulk_line,group_connect_manager,1,1,1,1

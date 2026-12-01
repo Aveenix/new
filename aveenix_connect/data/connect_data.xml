@@ -62,6 +62,18 @@
         <field name="active" eval="True"/>
     </record>
 
+    <!-- Works through an uploaded bulk data file; the upload triggers it at
+         once, the hourly run picks up whatever was left. -->
+    <record id="ir_cron_connect_nzbn_bulk" model="ir.cron">
+        <field name="name">Connect: NZBN bulk data file</field>
+        <field name="model_id" ref="model_connect_nzbn_bulk"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active" eval="True"/>
+    </record>
+
     <record id="ir_cron_connect_job_close" model="ir.cron">
         <field name="name">Connect: close expired job ads</field>
         <field name="model_id" ref="model_connect_job"/>

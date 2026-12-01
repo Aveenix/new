@@ -14,7 +14,7 @@ class ConnectNzbnImport(models.Model):
     import fills one category, e.g. "plumbing" → Trades & Services."""
 
     _name = 'connect.nzbn.import'
-    _description = 'NZBN Bulk Import'
+    _description = 'NZBN API Import'
     _order = 'sequence, id'
 
     name = fields.Char(

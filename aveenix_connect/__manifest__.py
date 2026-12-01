@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Connect',
-    'version': '19.0.1.1.0',
+    'version': '19.0.1.3.0',
     'category': 'Website/Directory',
     'summary': 'Aveenix Connect business directory (search, listings, reviews) '
                'with Google Places, and its directory backend',
@@ -36,8 +36,11 @@ Backend (Connect menu)
   claims
 * Pending approval queue, reviews, categories
 * Enquiries & quotes, reports, licence checks, job ads
-* NZBN register: search and import, bulk imports run by a scheduled action
+* NZBN register: search and import, API imports run by a scheduled action
   that also refreshes imported listings
+* Companies Office bulk data: upload the monthly zip from Box and a
+  scheduled action lists the registered companies whose industry code a
+  category takes (Industry Codes on each category)
 * Link a listing to its Google place (only the place ID is stored, as the
   Google Maps Platform terms require)
 
