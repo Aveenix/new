@@ -110,4 +110,27 @@
             </nav>
         </xpath>
     </template>
+
+    <!-- Mobile bottom nav on Connect pages, in place of the shop's. -->
+    <template id="connect_mobile_nav" inherit_id="aveenix_website.aveenix_mobile_nav" name="Aveenix Connect: Mobile Nav">
+        <xpath expr="//nav[hasclass('av-mobile-nav')]" position="inside">
+            <t t-if="is_connect_page">
+                <a href="/connect" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'home' else ''}">
+                    <i class="fa fa-home"/><span>Home</span>
+                </a>
+                <a href="/connect/search" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'search' else ''}">
+                    <i class="fa fa-search"/><span>Search</span>
+                </a>
+                <a href="/connect/favourites" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'favourites' else ''}">
+                    <i class="fa fa-heart"/><span>Favourites</span>
+                </a>
+                <a href="/connect/quote" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'quote' else ''}">
+                    <i class="fa fa-paper-plane"/><span>Get quotes</span>
+                </a>
+                <a href="/my/account" class="av-mobile-nav-item">
+                    <i class="fa fa-user"/><span>Account</span>
+                </a>
+            </t>
+        </xpath>
+    </template>
 </odoo>

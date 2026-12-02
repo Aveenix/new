@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_freight_extra_charge_form" model="ir.ui.view">
+        <field name="name">freight.extra.charge.form</field>
+        <field name="model">freight.extra.charge</field>
+        <field name="arch" type="xml">
+            <form string="Add Extra Charge">
+                <p class="text-muted">
+                    Billed on an invoice of its own, which is confirmed and emailed to the customer
+                    to pay online. GST follows the shipment:
+                    <span invisible="is_international">15%.</span>
+                    <span invisible="not is_international">0%, as it is international.</span>
+                </p>
+                <group>
+                    <field name="shipment_id"/>
+                    <field name="description" placeholder="e.g. Storage, 3 days"/>
+                    <field name="amount"/>
+                    <field name="currency_id" invisible="1"/>
+                    <field name="is_international" invisible="1"/>
+                </group>
+                <footer>
+                    <button name="action_invoice" type="object" string="Invoice and Send" class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

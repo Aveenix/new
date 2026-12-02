@@ -26,7 +26,7 @@ _CARGO_FIELDS = (
     'destination_address', 'incoterm_id', 'commodity', 'packages',
     'weight_kg', 'volume_cbm', 'container_type', 'container_qty',
     'is_hazardous', 'needs_customs', 'needs_insurance',
-    'road_service_id', 'max_item_weight_kg', 'site_access',
+    'road_service_id', 'max_item_weight_kg', 'site_access', 'is_international',
 )
 
 
@@ -34,9 +34,11 @@ class FreightQuote(models.Model):
     """A request for a freight price, usually from the website quote form."""
 
     _name = 'freight.quote'
-    _inherit = ['portal.mixin', 'mail.thread', 'mail.activity.mixin', 'freight.road.cargo.mixin']
+    _inherit = ['portal.mixin', 'mail.thread', 'mail.activity.mixin', 'freight.road.cargo.mixin',
+                'freight.charges.mixin']
     _description = 'Freight Quote Request'
     _order = 'create_date desc, id desc'
+    _freight_amount_field = 'quoted_amount'
 
     name = fields.Char(
         string='Reference', required=True, copy=False, readonly=True,
@@ -59,10 +61,6 @@ class FreightQuote(models.Model):
     user_id = fields.Many2one(
         'res.users', string='Freight Agent', tracking=True,
         default=lambda self: self.env.user if self.env.user._is_internal() else False,
-    )
-    company_id = fields.Many2one(
-        'res.company', string='Company', required=True,
-        default=lambda self: self.env.company,
     )
 
     # Customer
@@ -93,11 +91,7 @@ class FreightQuote(models.Model):
     notes = fields.Text(string='Customer Notes')
 
     # Offer
-    currency_id = fields.Many2one(
-        'res.currency', string='Currency', required=True,
-        default=lambda self: self.env.company.currency_id,
-    )
-    quoted_amount = fields.Monetary(string='Quoted Price', tracking=True)
+    quoted_amount = fields.Monetary(string='Quoted Price', tracking=True, help='Before GST.')
     valid_until = fields.Date(string='Valid Until')
     transit_days = fields.Integer(string='Est. Transit (days)')
     lost_reason = fields.Char(string='Lost Reason')
@@ -170,11 +164,13 @@ class FreightQuote(models.Model):
         }
 
     def _find_or_create_partner(self):
-        """The customer for this request, matched on email before creating one."""
+        """The customer for this request, matched on email before creating one.
+        As sudo: registering the customer is part of the freight team's job,
+        whether or not they may create contacts elsewhere."""
         self.ensure_one()
         if self.partner_id:
             return self.partner_id
-        Partner = self.env['res.partner']
+        Partner = self.env['res.partner'].sudo()
         partner = Partner.search([('email', '=ilike', self.email)], limit=1)
         if not partner:
             parent = Partner
@@ -216,15 +212,18 @@ class FreightQuote(models.Model):
     # ── Customer answers from the portal ─────────────────────────────────
 
     def action_portal_accept(self):
-        """The customer accepts the price: book it, as the team's Book
-        Shipment button would. The portal controller calls this as sudo after
-        checking the quote is theirs and still open."""
+        """The customer accepts the price, which books the shipment at once,
+        as booking a ride does: it is invoiced and emailed, and the customer
+        pays now or any time until delivery. The portal controller calls this
+        as sudo after checking the quote is theirs and still open."""
         self.ensure_one()
         if self.state != 'quoted':
             raise UserError(_('Only a quote with a price can be accepted.'))
         self.message_post(body=_('Quote accepted by the customer from the portal.'))
         self.action_create_shipment()
-        return self.shipment_ids[:1]
+        shipment = self.shipment_ids[:1]
+        shipment.action_book()
+        return shipment
 
     def action_portal_decline(self, reason=None):
         self.ensure_one()

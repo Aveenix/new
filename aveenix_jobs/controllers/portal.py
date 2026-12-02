@@ -9,7 +9,7 @@ from ..models.jobs_candidate import AVAILABILITY, WORK_RIGHTS
 from ..models.jobs_company import COMPANY_SIZES
 from ..models.jobs_job import EMPLOYMENT_TYPES, SALARY_PERIODS, WORKPLACES
 from .main import (
-    MAX_NOTES, read_choice, read_cv, read_image, read_int, read_text, read_url,
+    MAX_NOTES, AveenixJobs, read_choice, read_cv, read_image, read_int, read_text, read_url,
 )
 
 _MONTH_RE = re.compile(r'^(\d{4})-(\d{2})$')
@@ -52,7 +52,10 @@ class JobsPortal(CustomerPortal):
         return values
 
     def _jobs_portal_values(self, page_name, **values):
-        result = self._prepare_portal_layout_values()
+        """Portal layout values with the Jobs header, as on the /jobs pages.
+        The page's own values come last: some share a name with the header's
+        (employment_types)."""
+        result = AveenixJobs()._jobs_values(**self._prepare_portal_layout_values())
         result.update(values, page_name=page_name)
         return result
 

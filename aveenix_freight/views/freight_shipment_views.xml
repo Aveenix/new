@@ -19,6 +19,11 @@
                 <field name="user_id" widget="many2one_avatar_user" optional="show"/>
                 <field name="amount" optional="hide"/>
                 <field name="currency_id" column_invisible="True"/>
+                <field name="payment_state" optional="show" widget="badge"
+                       decoration-muted="payment_state == 'none'"
+                       decoration-danger="payment_state == 'not_paid'"
+                       decoration-warning="payment_state == 'partial'"
+                       decoration-success="payment_state == 'paid'"/>
                 <field name="state" widget="badge"
                        decoration-info="state in ('draft', 'booked')"
                        decoration-warning="state in ('picked_up', 'in_transit', 'arrived', 'customs', 'out_for_delivery')"
@@ -47,6 +52,10 @@
                             <span class="small">ETA <field name="eta"/></span>
                             <field name="user_id" widget="many2one_avatar_user"/>
                         </div>
+                        <field name="payment_state" invisible="payment_state == 'none'" widget="badge"
+                               decoration-danger="payment_state == 'not_paid'"
+                               decoration-warning="payment_state == 'partial'"
+                               decoration-success="payment_state == 'paid'"/>
                     </t>
                 </templates>
             </kanban>
@@ -74,7 +83,11 @@
                     <button name="action_deliver" type="object" string="Delivered" class="btn-primary"
                             invisible="state not in ('arrived', 'customs', 'out_for_delivery')"/>
                     <button name="action_create_invoice" type="object" string="Create Invoice"
-                            invisible="state in ('draft', 'cancelled') or invoice_count"/>
+                            groups="account.group_account_invoice"
+                            invisible="state in ('draft', 'cancelled') or payment_state != 'none'"
+                            confirm="Confirm the invoice for the freight charges and email it to the customer?"/>
+                    <button name="action_add_extra_charge" type="object" string="Add Extra Charge"
+                            invisible="state in ('draft', 'cancelled') or payment_state == 'none'"/>
                     <button name="action_cancel" type="object" string="Cancel"
                             invisible="state in ('delivered', 'cancelled')"
                             confirm="Cancel this shipment? The customer's tracker will show it as cancelled."/>
@@ -88,7 +101,8 @@
                         <button name="action_open_tracker" type="object" class="oe_stat_button"
                                 icon="fa-map-marker" string="Website Tracker"/>
                         <button name="action_view_invoices" type="object" class="oe_stat_button"
-                                icon="fa-pencil-square-o" invisible="not invoice_count">
+                                icon="fa-pencil-square-o" invisible="not invoice_count"
+                                groups="account.group_account_invoice">
                             <field name="invoice_count" widget="statinfo" string="Invoices"/>
                         </button>
                     </div>
@@ -111,6 +125,13 @@
                                 <field name="amount"/>
                                 <field name="currency_id" options="{'no_create': True}"/>
                             </div>
+                            <field name="amount_tax"/>
+                            <field name="amount_total" class="fw-bold"/>
+                            <field name="payment_state" widget="badge"
+                                   decoration-muted="payment_state == 'none'"
+                                   decoration-danger="payment_state == 'not_paid'"
+                                   decoration-warning="payment_state == 'partial'"
+                                   decoration-success="payment_state == 'paid'"/>
                             <field name="incoterm_id" options="{'no_create': True}"/>
                         </group>
                     </group>
@@ -124,6 +145,7 @@
                             <field name="origin_port_id" options="{'no_create': True}"/>
                             <field name="destination_address"/>
                             <field name="destination_port_id" options="{'no_create': True}"/>
+                            <field name="is_international"/>
                         </group>
                         <group string="Schedule">
                             <field name="etd"/>
@@ -200,11 +222,17 @@
                         domain="[('state', 'not in', ('delivered', 'cancelled'))]"/>
                 <filter name="in_transit" string="In Transit" domain="[('state', '=', 'in_transit')]"/>
                 <filter name="delivered" string="Delivered" domain="[('state', '=', 'delivered')]"/>
+                <separator/>
+                <!-- Booked or further on, and no confirmed invoice yet. -->
+                <filter name="to_invoice" string="To Invoice"
+                        domain="[('state', 'not in', ('draft', 'cancelled')), ('payment_state', '=', 'none')]"/>
+                <filter name="not_paid" string="Not Paid" domain="[('payment_state', 'in', ('not_paid', 'partial'))]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_mode" string="Mode" context="{'group_by': 'mode'}"/>
                     <filter name="group_road_service" string="Road Service" context="{'group_by': 'road_service_id'}"/>
                     <filter name="group_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                    <filter name="group_payment_state" string="Payment Status" context="{'group_by': 'payment_state'}"/>
                 </group>
             </search>
         </field>
@@ -219,6 +247,23 @@
             <p class="o_view_nocontent_smiling_face">No shipments yet</p>
             <p>Book one from a quote request, or create it here. Every status change is
                published to the customer's tracker on /freight/track.</p>
+        </field>
+    </record>
+
+    <!-- Freight > Invoices: the invoices billed from shipments. They are
+         made from a shipment (Create Invoice), so not here. -->
+    <record id="action_freight_invoices" model="ir.actions.act_window">
+        <field name="name">Invoices</field>
+        <field name="res_model">account.move</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="account.view_out_invoice_tree"/>
+        <field name="search_view_id" ref="account.view_account_invoice_filter"/>
+        <field name="domain">[('freight_shipment_id', '!=', False)]</field>
+        <field name="context">{'default_move_type': 'out_invoice', 'create': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No freight invoices yet</p>
+            <p>Use Create Invoice on a shipment: the invoice is confirmed and emailed to the
+               customer, who pays it online from the link.</p>
         </field>
     </record>
 </odoo>

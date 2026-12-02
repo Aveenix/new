@@ -49,7 +49,7 @@
                         <th>Requested</th>
                         <th>Route</th>
                         <th>Mode</th>
-                        <th class="text-end">Price</th>
+                        <th class="text-end">Total</th>
                         <th class="text-center">Status</th>
                     </tr>
                 </thead>
@@ -58,7 +58,7 @@
                     <td><span t-field="q.create_date" t-options="{'widget': 'date'}"/></td>
                     <td><t t-out="q.origin_address"/> → <t t-out="q.destination_address"/></td>
                     <td><span t-field="q.mode"/></td>
-                    <td class="text-end"><span t-if="q.state in ('quoted', 'won')" t-field="q.quoted_amount"/></td>
+                    <td class="text-end"><span t-if="q.state in ('quoted', 'won')" t-field="q.amount_total"/></td>
                     <td class="text-center"><span class="badge rounded-pill text-bg-light" t-field="q.state"/></td>
                 </tr>
             </t>
@@ -105,9 +105,16 @@
                     <div t-if="message == 'closed'" class="alert alert-warning">This quote can no longer be changed.</div>
 
                     <div t-if="quote.state == 'quoted'" class="alert alert-success">
-                        <h5>Our offer: <span t-field="quote.quoted_amount"/></h5>
+                        <h5>Our offer: <span t-field="quote.amount_total"/></h5>
+                        <div class="small">
+                            <span t-field="quote.quoted_amount"/> freight charges
+                            <t t-if="quote.is_international">(international: no GST)</t>
+                            <t t-else="">+ <span t-field="quote.amount_tax"/> GST</t>
+                        </div>
                         <div t-if="quote.transit_days">Estimated transit: <t t-out="quote.transit_days"/> days</div>
                         <div t-if="quote.valid_until">Valid until <span t-field="quote.valid_until"/></div>
+                        <div class="small text-muted mt-2">Accepting books your shipment and emails you the invoice.
+                            Pay it straight away or any time until delivery, by card or PayPal.</div>
                         <div class="d-flex flex-wrap gap-2 mt-3">
                             <form t-attf-action="/my/freight/quotes/#{quote.id}/accept" method="post">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -180,6 +187,19 @@
                     <span class="badge rounded-pill text-bg-primary fs-6" t-out="state_labels[shipment.state]"/>
                 </div>
                 <div class="card-body">
+                    <div t-if="message == 'booked'" class="alert alert-success">
+                        <strong>Your shipment is booked.</strong> We have emailed you the invoice.
+                    </div>
+                    <!-- Like a ride: pay now (prepaid) or any time until delivery (postpaid). -->
+                    <div t-foreach="unpaid_invoices" t-as="inv"
+                         class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <strong>Amount due: <span t-field="inv.amount_residual"/></strong>
+                            <div class="small">Invoice <t t-out="inv.name"/>. Pay now, or any time until delivery, by card or PayPal.</div>
+                        </div>
+                        <a t-att-href="inv.get_portal_url(anchor='portal_pay', query_string='&amp;payment=True')"
+                           class="btn btn-primary"><i class="fa fa-credit-card"/> Pay now</a>
+                    </div>
                     <div class="row g-4">
                         <div class="col-md-6">
                             <h5>Route</h5>
@@ -195,7 +215,14 @@
                         </div>
                         <div class="col-md-6">
                             <h5>Freight charges</h5>
-                            <p t-if="shipment.amount"><span class="fs-5" t-field="shipment.amount"/></p>
+                            <p t-if="shipment.amount">
+                                <span class="fs-5" t-field="shipment.amount_total"/>
+                                <span class="small text-muted d-block">
+                                    <span t-field="shipment.amount"/>
+                                    <t t-if="shipment.is_international">(international: no GST)</t>
+                                    <t t-else="">+ <span t-field="shipment.amount_tax"/> GST</t>
+                                </span>
+                            </p>
                             <t t-if="invoices">
                                 <table class="table table-sm align-middle">
                                     <tr t-foreach="invoices" t-as="inv">
@@ -203,11 +230,11 @@
                                         <td class="text-end"><span t-field="inv.amount_residual"/></td>
                                         <td class="text-end">
                                             <span t-if="inv.payment_state in ('paid', 'in_payment')" class="badge text-bg-success">Paid</span>
-                                            <a t-else="" t-att-href="inv.get_portal_url()" class="btn btn-sm btn-primary">Pay now</a>
+                                            <a t-elif="inv in unpaid_invoices" t-att-href="inv.get_portal_url(anchor='portal_pay', query_string='&amp;payment=True')" class="btn btn-sm btn-primary">Pay now</a>
                                         </td>
                                     </tr>
                                 </table>
-                                <small class="text-muted">Pay by card, PayPal or bank transfer from the invoice page.</small>
+                                <small class="text-muted">Pay by card or PayPal, now or any time until delivery.</small>
                             </t>
                             <p t-else="" class="text-muted">Your invoice will appear here once it is issued.</p>
                         </div>

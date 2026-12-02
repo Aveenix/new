@@ -4,7 +4,7 @@ from odoo.http import request
 from odoo.addons.portal.controllers.portal import CustomerPortal
 
 from ..models.connect_business import WEEKDAYS
-from .main import parse_listing_details, read_image
+from .main import AveenixConnect, parse_listing_details, read_image
 
 _MAX_PHOTOS = 12
 _MAX_LICENCES = 10
@@ -25,40 +25,43 @@ class ConnectPortal(CustomerPortal):
                 [('owner_id', '=', request.env.user.id)]) if Business.has_access('read') else 0
         return values
 
+    def _connect_portal_values(self, **values):
+        """Portal layout values with the Connect header, as on the
+        /connect pages."""
+        result = AveenixConnect()._connect_values(**self._prepare_portal_layout_values())
+        result.update(values)
+        return result
+
     def _owned_business(self, business_id):
         return request.env['connect.business'].search(
             [('id', '=', business_id), ('owner_id', '=', request.env.user.id)])
 
     @http.route('/my/connect', type='http', auth='user', website=True)
     def portal_my_connect(self, **kw):
-        values = self._prepare_portal_layout_values()
-        values.update({
-            'listings': request.env['connect.business'].search([('owner_id', '=', request.env.user.id)]),
-            'page_name': 'connect_listings',
-        })
-        return request.render('aveenix_connect.portal_my_connect', values)
+        return request.render('aveenix_connect.portal_my_connect', self._connect_portal_values(
+            listings=request.env['connect.business'].search([('owner_id', '=', request.env.user.id)]),
+            page_name='connect_listings',
+        ))
 
     def _edit_values(self, business, form=None, errors=None, saved=False, claimed=False):
-        values = self._prepare_portal_layout_values()
         hours = {h.dayofweek: h for h in business.hours_ids}
-        values.update({
-            'business': business,
-            'form': form or {},
-            'errors': errors or {},
-            'saved': saved,
-            'claimed': claimed,
+        return self._connect_portal_values(
+            business=business,
+            form=form or {},
+            errors=errors or {},
+            saved=saved,
+            claimed=claimed,
             # Licences are the team's to check: owners see and add them
             # through this controller only, never by direct access.
-            'licences': business.sudo().licence_ids,
-            'licence_types': request.env['connect.licence.type'].search([]),
-            'weekdays': WEEKDAYS,
-            'hours': {day: (h.hour_from, h.hour_to) for day, h in hours.items()},
-            'format_hour': request.env['connect.business.hours']._format_hour,
-            'description_text': tools.html2plaintext(business.description or ''),
-            'countries': request.env['res.country'].sudo().search([]),
-            'page_name': 'connect_listing',
-        })
-        return values
+            licences=business.sudo().licence_ids,
+            licence_types=request.env['connect.licence.type'].search([]),
+            weekdays=WEEKDAYS,
+            hours={day: (h.hour_from, h.hour_to) for day, h in hours.items()},
+            format_hour=request.env['connect.business.hours']._format_hour,
+            description_text=tools.html2plaintext(business.description or ''),
+            countries=request.env['res.country'].sudo().search([]),
+            page_name='connect_listing',
+        )
 
     @http.route('/my/connect/<int:business_id>', type='http', auth='user', website=True, methods=['GET'])
     def portal_my_connect_listing(self, business_id, saved=None, claimed=None, **kw):

@@ -8,6 +8,8 @@
               action="action_freight_quote" sequence="10"/>
     <menuitem id="menu_freight_shipments" name="Shipments" parent="menu_freight_root"
               action="action_freight_shipment" sequence="20"/>
+    <menuitem id="menu_freight_invoices" name="Invoices" parent="menu_freight_root"
+              action="action_freight_invoices" sequence="30" groups="account.group_account_invoice"/>
 
     <menuitem id="menu_freight_config" name="Configuration" parent="menu_freight_root"
               sequence="90" groups="group_freight_manager"/>

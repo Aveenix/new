@@ -23,12 +23,48 @@
     <ul style="font-size: 13px;">
         <li>Route: <t t-out="object.origin_port_id.display_name or object.origin_address or ''">Mundra (INMUN)</t>
             → <t t-out="object.destination_port_id.display_name or object.destination_address or ''">Rotterdam (NLRTM)</t></li>
-        <li>Price: <span style="font-weight: bold;" t-out="format_amount(object.quoted_amount, object.currency_id) or ''">$ 1,850.00</span></li>
+        <li>Price: <span style="font-weight: bold;" t-out="format_amount(object.amount_total, object.currency_id) or ''">$ 2,127.50</span>
+            <t t-if="object.is_international">(international: no GST)</t>
+            <t t-else="">(<t t-out="format_amount(object.quoted_amount, object.currency_id) or ''">$ 1,850.00</t>
+                + <t t-out="format_amount(object.amount_tax, object.currency_id) or ''">$ 277.50</t> GST)</t>
+        </li>
         <li t-if="object.transit_days">Estimated transit: <t t-out="object.transit_days">25</t> days</li>
         <li t-if="object.valid_until">Valid until: <t t-out="format_date(object.valid_until) or ''">11/30/2026</t></li>
     </ul>
     <p style="margin: 0px; padding: 0px; font-size: 13px;">
-        Open the quote with the button below to accept it, which books your shipment, or to decline it.
+        Open the quote with the button below to accept it, or to decline it. Accepting books your
+        shipment and emails you the invoice: pay it straight away or any time until delivery, by card or PayPal.
+        <br/><br/>
+        Do not hesitate to contact us if you have any questions.
+    </p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <!-- Sent when a freight invoice is paid (models/account_move.py),
+             as the shop confirms a paid order. -->
+        <record id="mail_template_freight_payment_received" model="mail.template">
+            <field name="name">Freight: Payment Received</field>
+            <field name="model_id" ref="account.model_account_move"/>
+            <field name="subject">{{ object.company_id.name }} Payment received (Ref {{ object.name }})</field>
+            <field name="email_from">{{ (object.invoice_user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="use_default_to" eval="True"/>
+            <field name="lang">{{ object.partner_id.lang }}</field>
+            <field name="description">Sent to the customer when a freight invoice is paid</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px;">
+    <p style="margin: 0px; padding: 0px; font-size: 13px;">
+        Hello <t t-out="object.partner_id.name or ''">Kim Smith</t>,
+        <br/><br/>
+        Thank you: we have received your payment of
+        <span style="font-weight: bold;" t-out="format_amount(object.amount_total, object.currency_id) or ''">$ 1,150.00</span>
+        for invoice <span style="font-weight: bold;" t-out="object.name or ''">INV/2026/00001</span>,
+        shipment <span style="font-weight: bold;" t-out="object.freight_shipment_id.name or ''">AVS/2026/0001</span>.
+        <br/><br/>
+        Follow your shipment with tracking number
+        <a t-att-href="object.get_base_url() + '/freight/track?number=' + (object.freight_shipment_id.tracking_number or '')"
+           style="font-weight: bold;" t-out="object.freight_shipment_id.tracking_number or ''">AVF7K2M9QX4T</a>.
         <br/><br/>
         Do not hesitate to contact us if you have any questions.
     </p>

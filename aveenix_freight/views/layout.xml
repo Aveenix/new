@@ -86,4 +86,27 @@
             </nav>
         </xpath>
     </template>
+
+    <!-- Mobile bottom nav on Freight pages, in place of the shop's. -->
+    <template id="freight_mobile_nav" inherit_id="aveenix_website.aveenix_mobile_nav" name="Aveenix Freight: Mobile Nav">
+        <xpath expr="//nav[hasclass('av-mobile-nav')]" position="inside">
+            <t t-if="is_freight_page">
+                <a href="/freight" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'home' else ''}">
+                    <i class="fa fa-home"/><span>Home</span>
+                </a>
+                <a href="/freight/quote" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'quote' else ''}">
+                    <i class="fa fa-calculator"/><span>Get a Quote</span>
+                </a>
+                <a href="/freight/track" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'track' else ''}">
+                    <i class="fa fa-map-marker"/><span>Track</span>
+                </a>
+                <a href="/my/freight/shipments" t-attf-class="av-mobile-nav-item #{'active' if page_name in ('freight_shipments', 'freight_shipment') else ''}">
+                    <i class="fa fa-truck"/><span>Shipments</span>
+                </a>
+                <a href="/my/account" class="av-mobile-nav-item">
+                    <i class="fa fa-user"/><span>Account</span>
+                </a>
+            </t>
+        </xpath>
+    </template>
 </odoo>

@@ -480,9 +480,10 @@
 
             <!-- Welcome-discount promo bar: amount + on/off are driven from
                  Settings → Website (aveenix_website.welcome_discount_*), so the
-                 headline and button always match the real first-order discount. -->
-            <t t-set="_av_wd" t-value="request.env.company._av_welcome_discount_info()"/>
-            <div t-if="_av_wd['enabled']" class="av-promo-bar">
+                 headline and button always match the real first-order discount.
+                 It is the shop's offer, so sister sites (av_site_home) leave it out. -->
+            <t t-set="_av_wd" t-value="not av_site_home and request.env.company._av_welcome_discount_info()"/>
+            <div t-if="_av_wd and _av_wd['enabled']" class="av-promo-bar">
                 <div class="av-container">
                     <div class="av-promo-content">
                         <p class="av-promo-text av-promo-text-desktop">
@@ -750,21 +751,16 @@
     </template>
 
     <!-- =========================================================
-         GLOBAL LAYOUT INHERIT
-         Replace Odoo's default header/footer inside #wrapwrap with
-         the Aveenix versions on ALL pages (/shop, /product, /cart,
-         /my, etc.) — homepage overrides separately.
+         AVEENIX MOBILE BOTTOM NAV (reusable)
+         The shop's items. Sister sites (av_site_home) leave them out and
+         add their own, the way they do in the header: those set .active
+         from active_nav / page_name, as their header nav does, and carry
+         no data-nav, so the URL-based script in aveenix_layout leaves them
+         alone.
          ========================================================= -->
-    <template id="aveenix_layout" inherit_id="website.layout" name="Aveenix Global Layout" priority="99">
-        <xpath expr="//div[@id='wrapwrap']/header" position="replace">
-            <t t-call="aveenix_website.aveenix_header"/>
-        </xpath>
-        <xpath expr="//div[@id='wrapwrap']/footer" position="replace">
-            <t t-call="aveenix_website.aveenix_footer"/>
-        </xpath>
-        <xpath expr="//div[@id='wrapwrap']" position="inside">
-            <!-- Mobile bottom navigation bar -->
-            <nav class="av-mobile-nav">
+    <template id="aveenix_mobile_nav" name="Aveenix Mobile Nav">
+        <nav class="av-mobile-nav">
+            <t t-if="not av_site_home">
                 <a href="/" class="av-mobile-nav-item" data-nav="home">
                     <i class="fa fa-home"/>
                     <span>Home</span>
@@ -785,7 +781,25 @@
                     <i class="fa fa-user"/>
                     <span>Account</span>
                 </a>
-            </nav>
+            </t>
+        </nav>
+    </template>
+
+    <!-- =========================================================
+         GLOBAL LAYOUT INHERIT
+         Replace Odoo's default header/footer inside #wrapwrap with
+         the Aveenix versions on ALL pages (/shop, /product, /cart,
+         /my, etc.) — homepage overrides separately.
+         ========================================================= -->
+    <template id="aveenix_layout" inherit_id="website.layout" name="Aveenix Global Layout" priority="99">
+        <xpath expr="//div[@id='wrapwrap']/header" position="replace">
+            <t t-call="aveenix_website.aveenix_header"/>
+        </xpath>
+        <xpath expr="//div[@id='wrapwrap']/footer" position="replace">
+            <t t-call="aveenix_website.aveenix_footer"/>
+        </xpath>
+        <xpath expr="//div[@id='wrapwrap']" position="inside">
+            <t t-call="aveenix_website.aveenix_mobile_nav"/>
 
             <!-- Mobile search overlay -->
             <div id="av-search-overlay" class="av-search-overlay">
