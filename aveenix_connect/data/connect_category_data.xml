@@ -61,4 +61,12 @@
         <field name="icon">fa-building</field>
         <field name="sequence">120</field>
     </record>
+    <record id="category_transport" model="connect.category">
+        <field name="name">Transport &amp; Freight</field>
+        <field name="icon">fa-truck</field>
+        <field name="sequence">130</field>
+    </record>
+
+    <!-- Which industries of the NZBN bulk data file go in which category. -->
+    <function model="connect.category" name="_set_default_industry_codes"/>
 </odoo>

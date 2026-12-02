@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_jobs_root" name="Jobs" sequence="58"
+              web_icon="aveenix_jobs,static/description/icon.png"
+              groups="group_jobs_user"/>
+
+    <menuitem id="menu_jobs_companies" name="Companies" parent="menu_jobs_root"
+              action="action_jobs_company" sequence="10"/>
+    <menuitem id="menu_jobs_jobs" name="Job Ads" parent="menu_jobs_root"
+              action="action_jobs_job" sequence="20"/>
+    <menuitem id="menu_jobs_applications" name="Applications" parent="menu_jobs_root"
+              action="action_jobs_application" sequence="30"/>
+    <menuitem id="menu_jobs_candidates" name="Candidates" parent="menu_jobs_root"
+              action="action_jobs_candidate" sequence="40"/>
+
+    <menuitem id="menu_jobs_config" name="Configuration" parent="menu_jobs_root" sequence="90"
+              groups="group_jobs_manager"/>
+    <menuitem id="menu_jobs_classifications" name="Classifications" parent="menu_jobs_config"
+              action="action_jobs_classification" sequence="10"/>
+</odoo>

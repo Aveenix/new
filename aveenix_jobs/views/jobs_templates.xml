@@ -1,0 +1,714 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ── Building blocks ──────────────────────────────────────────── -->
+    <template id="jobs_search_form" name="Aveenix Jobs: Search Form">
+        <form class="avj-search" action="/jobs/search" method="get" role="search">
+            <label class="avj-search-field">
+                <i class="fa fa-search"/>
+                <input type="text" name="what" t-att-value="what or None" maxlength="255"
+                       placeholder="Job title, keyword or company" aria-label="What job"/>
+            </label>
+            <label class="avj-search-field">
+                <i class="fa fa-map-marker"/>
+                <input type="text" name="where" t-att-value="where or None" maxlength="255"
+                       placeholder="Town or city" aria-label="Where"/>
+            </label>
+            <button type="submit" class="avj-btn">Find jobs</button>
+        </form>
+    </template>
+
+    <!-- Save / unsave a job ad. `save_label` shows the word next to the heart. -->
+    <template id="jobs_save_button" name="Aveenix Jobs: Save Button">
+        <t t-set="is_saved" t-value="job.id in jobs_saved_ids"/>
+        <form t-attf-action="/jobs/job/#{job.id}/save" method="post" class="avj-save-form">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <input type="hidden" name="redirect" t-att-value="request.httprequest.full_path.rstrip('?')"/>
+            <button type="submit" t-attf-class="avj-save #{'is-saved' if is_saved else ''} #{'avj-save-labelled' if save_label else ''}"
+                    t-att-aria-pressed="'true' if is_saved else 'false'"
+                    t-att-title="'Remove from saved jobs' if is_saved else 'Save this job'">
+                <i t-attf-class="fa #{'fa-heart' if is_saved else 'fa-heart-o'}"/>
+                <span t-if="save_label" t-out="'Saved' if is_saved else 'Save job'"/>
+            </button>
+        </form>
+    </template>
+
+    <!-- The whole card opens the job ad (the title's stretched link); the
+         save button sits above that link. -->
+    <template id="jobs_job_card" name="Aveenix Jobs: Job Card">
+        <article class="avj-job-card">
+            <div class="avj-logo">
+                <img t-if="job.employer_id.image_128" t-att-src="website.image_url(job.employer_id, 'image_128')"
+                     t-att-alt="job.employer_id.name" loading="lazy"/>
+                <i t-else="" class="fa fa-building-o"/>
+            </div>
+            <div class="avj-job-body">
+                <h3><a t-att-href="job._website_url()" class="avj-stretched" t-out="job.name"/></h3>
+                <div class="avj-job-company" t-out="job.employer_id.name"/>
+                <ul class="avj-job-meta">
+                    <li><i class="fa fa-map-marker"/> <t t-out="job.city"/></li>
+                    <li><i class="fa fa-clock-o"/> <t t-out="employment_types.get(job.employment_type)"/></li>
+                    <li t-if="job.workplace != 'on_site'"><i class="fa fa-wifi"/> <t t-out="workplaces.get(job.workplace)"/></li>
+                </ul>
+                <t t-set="salary" t-value="job._salary_text()"/>
+                <div t-if="salary" class="avj-job-pay"><t t-out="salary"/></div>
+                <ul t-if="job.highlights" class="avj-job-highlights">
+                    <li t-foreach="job._highlight_list()" t-as="highlight" t-out="highlight"/>
+                </ul>
+                <div class="avj-job-foot">
+                    <span t-out="job.classification_id.name"/>
+                    <span t-out="job._posted_label()"/>
+                </div>
+            </div>
+            <t t-call="aveenix_jobs.jobs_save_button"/>
+        </article>
+    </template>
+
+    <template id="jobs_company_tile" name="Aveenix Jobs: Company Tile">
+        <a t-att-href="company._website_url()" class="avj-company-tile">
+            <div class="avj-logo avj-logo-lg">
+                <img t-if="company.image_128" t-att-src="website.image_url(company, 'image_256')"
+                     t-att-alt="company.name" loading="lazy"/>
+                <i t-else="" class="fa fa-building-o"/>
+            </div>
+            <strong t-out="company.name"/>
+            <small t-if="company.classification_id" t-out="company.classification_id.name"/>
+            <span class="avj-company-jobs">
+                <t t-out="job_count"/> <t t-if="job_count == 1">job</t><t t-else="">jobs</t>
+            </span>
+        </a>
+    </template>
+
+    <template id="jobs_cta" name="Aveenix Jobs: Call to Action">
+        <section class="avj-cta">
+            <div class="avj-container">
+                <div>
+                    <h2>Hiring?</h2>
+                    <p>Post your job ads on Aveenix Jobs for free and hear from candidates across New Zealand.</p>
+                </div>
+                <a t-att-href="jobs_post_url" class="avj-btn avj-btn-light">Post a job</a>
+            </div>
+        </section>
+    </template>
+
+    <!-- Shown to the recruiter and the Jobs team on an ad or company page
+         that is not live. -->
+    <template id="jobs_preview_bar" name="Aveenix Jobs: Preview Bar">
+        <div class="avj-preview-bar">
+            <div class="avj-container">
+                <i class="fa fa-eye"/> <strong>Preview.</strong> <t t-out="0"/>
+            </div>
+        </div>
+    </template>
+
+    <!-- ── Home ─────────────────────────────────────────────────────── -->
+    <template id="jobs_home" name="Aveenix Jobs Home">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_home'"/>
+            <div id="wrap" class="av-jobs-page">
+                <section class="avj-hero">
+                    <div class="avj-container">
+                        <span class="avj-eyebrow">Aveenix Jobs</span>
+                        <h1>Find your next job in New Zealand</h1>
+                        <p t-if="total">Search <strong t-out="'{:,}'.format(total)"/> live
+                            <t t-if="total == 1">job</t><t t-else="">jobs</t> from employers across the country,
+                            and apply with one profile.</p>
+                        <p t-else="">Search jobs from employers across the country, and apply with one profile.</p>
+                        <t t-call="aveenix_jobs.jobs_search_form"/>
+                        <div t-if="jobs_nav_classifications" class="avj-hero-links">
+                            <span>Popular:</span>
+                            <a t-foreach="jobs_nav_classifications[:5]" t-as="popular"
+                               t-att-href="popular._website_url()" t-out="popular.name"/>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="oe_structure" id="aveenix_jobs_home_top"/>
+
+                <section class="avj-section">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>Latest jobs</h2>
+                            <a t-if="latest" href="/jobs/search">See all jobs <i class="fa fa-arrow-right"/></a>
+                        </div>
+                        <div t-if="latest" class="avj-grid">
+                            <t t-foreach="latest" t-as="job">
+                                <t t-call="aveenix_jobs.jobs_job_card"/>
+                            </t>
+                        </div>
+                        <div t-else="" class="avj-empty">
+                            <i class="fa fa-briefcase"/>
+                            <h3>New jobs are on their way</h3>
+                            <p>Aveenix Jobs has just opened. Create your profile now and be ready to apply.</p>
+                            <a href="/my/jobs/profile" class="avj-btn">Create your profile</a>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="avj-section avj-section-alt">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>Browse by classification</h2>
+                        </div>
+                        <div class="avj-classes">
+                            <a t-foreach="classifications" t-as="browse_classification" class="avj-class"
+                               t-att-href="browse_classification._website_url()">
+                                <span class="avj-class-icon"><i t-attf-class="fa #{browse_classification.icon or 'fa-briefcase'}"/></span>
+                                <span class="avj-class-name" t-out="browse_classification.name"/>
+                                <small><t t-out="browse_classification.job_count"/> jobs</small>
+                            </a>
+                        </div>
+                    </div>
+                </section>
+
+                <section t-if="companies" class="avj-section">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>Hiring now</h2>
+                            <a href="/jobs/companies">All companies <i class="fa fa-arrow-right"/></a>
+                        </div>
+                        <div class="avj-companies">
+                            <t t-foreach="companies" t-as="company_count">
+                                <t t-call="aveenix_jobs.jobs_company_tile">
+                                    <t t-set="company" t-value="company_count[0]"/>
+                                    <t t-set="job_count" t-value="company_count[1]"/>
+                                </t>
+                            </t>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="avj-section avj-section-alt">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>How Aveenix Jobs works</h2>
+                        </div>
+                        <ol class="avj-steps">
+                            <li>
+                                <strong>Create your profile</strong>
+                                <p>Add your experience, education, skills and CV once.</p>
+                            </li>
+                            <li>
+                                <strong>Apply in a few clicks</strong>
+                                <p>Send your profile, CV and a cover letter to any job.</p>
+                            </li>
+                            <li>
+                                <strong>Hear back</strong>
+                                <p>Follow each application and message the employer from My Account.</p>
+                            </li>
+                        </ol>
+                    </div>
+                </section>
+
+                <div class="oe_structure" id="aveenix_jobs_home_bottom"/>
+                <t t-call="aveenix_jobs.jobs_cta"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Search results / classification ──────────────────────────── -->
+    <template id="jobs_results" name="Aveenix Jobs Results">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_results'"/>
+            <t t-set="additional_title" t-value="'%s jobs' % classification.name if classification else 'Search jobs'"/>
+            <div id="wrap" class="av-jobs-page">
+                <section class="avj-page-head">
+                    <div class="avj-container">
+                        <nav class="avj-breadcrumb"><a href="/jobs">Jobs</a> / <span t-out="classification.name if classification else 'Search'"/></nav>
+                        <h1>
+                            <t t-if="classification"><t t-out="classification.name"/> jobs</t>
+                            <t t-elif="what">“<t t-out="what"/>” jobs</t>
+                            <t t-else="">All jobs</t>
+                            <t t-if="where"> in <t t-out="where"/></t>
+                        </h1>
+                        <p><t t-out="'{:,}'.format(total)"/> <t t-if="total == 1">job</t><t t-else="">jobs</t></p>
+                    </div>
+                </section>
+                <section class="avj-section">
+                    <div class="avj-container avj-results">
+                        <aside class="avj-filters">
+                            <!-- On phones the filters fold away behind this button (jobs.css). -->
+                            <input type="checkbox" id="avj_filters_toggle" class="avj-filters-check"/>
+                            <label for="avj_filters_toggle" class="avj-filters-btn"><i class="fa fa-sliders"/> Refine search</label>
+                            <form action="/jobs/search" method="get">
+                                <h2>Refine</h2>
+                                <label for="avj_f_what">Keywords</label>
+                                <input id="avj_f_what" type="text" name="what" class="form-control" maxlength="255"
+                                       t-att-value="what or None" placeholder="Job title or company"/>
+                                <label for="avj_f_where">Location</label>
+                                <input id="avj_f_where" type="text" name="where" class="form-control" maxlength="255"
+                                       t-att-value="where or None" placeholder="Town or city"/>
+                                <label for="avj_f_class">Classification</label>
+                                <select id="avj_f_class" name="classification" class="form-select">
+                                    <option value="">Any classification</option>
+                                    <option t-foreach="classifications" t-as="option" t-att-value="option.id"
+                                            t-att-selected="classification == option" t-out="option.name"/>
+                                </select>
+                                <fieldset>
+                                    <legend>Work type</legend>
+                                    <label class="avj-radio"><input type="radio" name="type" value="" t-att-checked="not work_type"/> Any</label>
+                                    <label t-foreach="employment_types.items()" t-as="option" class="avj-radio">
+                                        <input type="radio" name="type" t-att-value="option[0]" t-att-checked="work_type == option[0]"/>
+                                        <t t-out="option[1]"/>
+                                    </label>
+                                </fieldset>
+                                <fieldset>
+                                    <legend>Workplace</legend>
+                                    <label class="avj-radio"><input type="radio" name="workplace" value="" t-att-checked="not workplace"/> Any</label>
+                                    <label t-foreach="workplaces.items()" t-as="option" class="avj-radio">
+                                        <input type="radio" name="workplace" t-att-value="option[0]" t-att-checked="workplace == option[0]"/>
+                                        <t t-out="option[1]"/>
+                                    </label>
+                                </fieldset>
+                                <label for="avj_f_pay">Pay (per year)</label>
+                                <select id="avj_f_pay" name="pay" class="form-select">
+                                    <option value="">Any pay</option>
+                                    <option t-foreach="pay_filters" t-as="option" t-att-value="option[0]"
+                                            t-att-selected="pay == option[0]" t-out="option[1]"/>
+                                </select>
+                                <label for="avj_f_posted">Listed</label>
+                                <select id="avj_f_posted" name="posted" class="form-select">
+                                    <option value="">Any time</option>
+                                    <option t-foreach="posted_filters" t-as="option" t-att-value="option[0]"
+                                            t-att-selected="posted == option[0]" t-out="option[1]"/>
+                                </select>
+                                <input t-if="sort == 'pay'" type="hidden" name="sort" value="pay"/>
+                                <button type="submit" class="avj-btn w-100 mt-3">Show jobs</button>
+                                <a href="/jobs/search" class="avj-link d-block text-center mt-2">Clear filters</a>
+                            </form>
+                        </aside>
+                        <div class="avj-results-main">
+                            <div class="avj-sortbar">
+                                <span>Sort by</span>
+                                <a t-att-href="sort_urls['date']" t-att-class="'active' if sort == 'date' else None">Newest</a>
+                                <a t-att-href="sort_urls['pay']" t-att-class="'active' if sort == 'pay' else None">Highest pay</a>
+                            </div>
+                            <div t-if="jobs" class="avj-list">
+                                <t t-foreach="jobs" t-as="job">
+                                    <t t-call="aveenix_jobs.jobs_job_card"/>
+                                </t>
+                            </div>
+                            <div t-else="" class="avj-empty">
+                                <i class="fa fa-search"/>
+                                <h3>No jobs match your search</h3>
+                                <p>Try other words, a nearby town, or fewer filters.</p>
+                                <a href="/jobs/search" class="avj-btn">See all jobs</a>
+                            </div>
+                            <div class="avj-pager"><t t-call="website.pager"/></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Job ad ───────────────────────────────────────────────────── -->
+    <template id="jobs_job" name="Aveenix Jobs: Job Ad">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_job'"/>
+            <t t-set="additional_title" t-value="'%s – %s' % (job.name, company.name)"/>
+            <div id="wrap" class="av-jobs-page">
+                <script t-if="not preview" type="application/ld+json" t-out="job._structured_data()"/>
+                <t t-if="preview" t-call="aveenix_jobs.jobs_preview_bar">
+                    <t t-if="job.state == 'draft'">This job ad is a draft.</t>
+                    <t t-elif="job.state == 'closed'">This job ad is closed.</t>
+                    <t t-elif="company.state != 'approved'">It goes live once the Aveenix team approves <t t-out="company.name"/>.</t>
+                    <t t-else="">Applications have closed.</t>
+                    <a t-if="company.owner_id == request.env.user" t-attf-href="/my/jobs/postings/#{job.id}">Edit the job ad</a>
+                </t>
+                <section class="avj-job-head">
+                    <div class="avj-container">
+                        <nav class="avj-breadcrumb">
+                            <a href="/jobs">Jobs</a> /
+                            <a t-att-href="job.classification_id._website_url()" t-out="job.classification_id.name"/> /
+                            <span t-out="job.name"/>
+                        </nav>
+                        <div class="avj-job-title">
+                            <div class="avj-logo avj-logo-lg">
+                                <img t-if="company.image_128" t-att-src="website.image_url(company, 'image_256')" t-att-alt="company.name"/>
+                                <i t-else="" class="fa fa-building-o"/>
+                            </div>
+                            <div>
+                                <h1 t-out="job.name"/>
+                                <a t-if="company.state == 'approved'" t-att-href="company._website_url()" class="avj-job-head-company" t-out="company.name"/>
+                                <span t-else="" class="avj-job-head-company" t-out="company.name"/>
+                                <ul class="avj-job-meta">
+                                    <li><i class="fa fa-map-marker"/> <t t-out="job.city"/></li>
+                                    <li><i class="fa fa-clock-o"/> <t t-out="employment_types.get(job.employment_type)"/></li>
+                                    <li><i class="fa fa-wifi"/> <t t-out="workplaces.get(job.workplace)"/></li>
+                                    <li t-if="job._salary_text()"><i class="fa fa-money"/> <t t-out="job._salary_text()"/></li>
+                                    <li t-if="job.date_posted"><i class="fa fa-calendar"/> Posted <t t-out="job._posted_label().lower()"/></li>
+                                </ul>
+                            </div>
+                        </div>
+                        <div class="avj-job-actions">
+                            <a t-if="application" t-att-href="application.access_url" class="avj-btn avj-btn-light">
+                                <i class="fa fa-check"/> Applied <t t-out="application.create_date.strftime('%d %b %Y')"/>
+                            </a>
+                            <a t-elif="not preview" t-attf-href="/jobs/job/#{job.id}/apply" class="avj-btn avj-btn-light">Apply now</a>
+                            <t t-if="not preview" t-call="aveenix_jobs.jobs_save_button">
+                                <t t-set="save_label" t-value="True"/>
+                            </t>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="avj-section">
+                    <div class="avj-container avj-job-grid">
+                        <div class="avj-job-main">
+                            <article class="avj-panel">
+                                <ul t-if="job.highlights" class="avj-job-highlights avj-job-highlights-lg">
+                                    <li t-foreach="job._highlight_list()" t-as="highlight" t-out="highlight"/>
+                                </ul>
+                                <div class="avj-richtext" t-out="job._description_html()"/>
+                            </article>
+                            <div t-if="not preview" class="avj-panel avj-apply-box">
+                                <div>
+                                    <h2>Interested in this job?</h2>
+                                    <p t-if="job.date_closing">Applications close on <strong t-out="job.date_closing.strftime('%d %B %Y')"/>.</p>
+                                </div>
+                                <a t-if="application" t-att-href="application.access_url" class="avj-btn">See your application</a>
+                                <a t-else="" t-attf-href="/jobs/job/#{job.id}/apply" class="avj-btn">Apply now</a>
+                            </div>
+                        </div>
+                        <aside class="avj-job-side">
+                            <div class="avj-panel">
+                                <h2>Job details</h2>
+                                <dl class="avj-facts">
+                                    <dt>Classification</dt><dd t-out="job.classification_id.name"/>
+                                    <dt>Work type</dt><dd t-out="employment_types.get(job.employment_type)"/>
+                                    <dt>Workplace</dt><dd t-out="workplaces.get(job.workplace)"/>
+                                    <dt>Location</dt><dd t-out="job.city"/>
+                                    <t t-if="job._salary_text()"><dt>Pay</dt><dd t-out="job._salary_text()"/></t>
+                                    <t t-if="job.date_closing"><dt>Applications close</dt><dd t-out="job.date_closing.strftime('%d %b %Y')"/></t>
+                                </dl>
+                            </div>
+                            <div class="avj-panel avj-company-card">
+                                <h2>About the company</h2>
+                                <div class="avj-company-card-head">
+                                    <div class="avj-logo">
+                                        <img t-if="company.image_128" t-att-src="website.image_url(company, 'image_128')" t-att-alt="company.name"/>
+                                        <i t-else="" class="fa fa-building-o"/>
+                                    </div>
+                                    <div>
+                                        <strong t-out="company.name"/>
+                                        <small t-if="company.tagline" t-out="company.tagline"/>
+                                    </div>
+                                </div>
+                                <ul class="avj-contact">
+                                    <li t-if="company.classification_id"><i class="fa fa-industry"/> <t t-out="company.classification_id.name"/></li>
+                                    <li t-if="company.size"><i class="fa fa-users"/> <t t-out="dict(company._fields['size'].selection).get(company.size)"/></li>
+                                    <li t-if="company._location()"><i class="fa fa-map-marker"/> <t t-out="company._location()"/></li>
+                                    <li t-if="company.website"><i class="fa fa-globe"/> <a t-att-href="company.website" target="_blank" rel="noopener nofollow" t-out="company.website.split('//')[-1].rstrip('/')"/></li>
+                                </ul>
+                                <a t-if="company.state == 'approved'" t-att-href="company._website_url()" class="avj-link">
+                                    View company <i class="fa fa-arrow-right"/>
+                                </a>
+                            </div>
+                        </aside>
+                    </div>
+                </section>
+
+                <section t-if="similar" class="avj-section avj-section-alt">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>Similar jobs</h2>
+                            <a t-att-href="job.classification_id._website_url()">More <t t-out="job.classification_id.name"/> jobs <i class="fa fa-arrow-right"/></a>
+                        </div>
+                        <div class="avj-grid">
+                            <t t-foreach="similar" t-as="job">
+                                <t t-call="aveenix_jobs.jobs_job_card"/>
+                            </t>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Apply ────────────────────────────────────────────────────── -->
+    <template id="jobs_apply" name="Aveenix Jobs: Apply">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_apply'"/>
+            <t t-set="additional_title" t-value="'Apply for %s' % job.name"/>
+            <div id="wrap" class="av-jobs-page">
+                <section class="avj-page-head">
+                    <div class="avj-container">
+                        <nav class="avj-breadcrumb"><a href="/jobs">Jobs</a> / <a t-att-href="job._website_url()" t-out="job.name"/> / <span>Apply</span></nav>
+                        <h1>Apply for <t t-out="job.name"/></h1>
+                        <p><t t-out="company.name"/> · <t t-out="job.city"/></p>
+                    </div>
+                </section>
+                <section class="avj-section">
+                    <div class="avj-container">
+                        <form t-attf-action="/jobs/job/#{job.id}/apply" method="post" enctype="multipart/form-data" class="avj-form">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <fieldset>
+                                <legend>Your details</legend>
+                                <div t-if="candidate" class="avj-me">
+                                    <div class="avj-avatar">
+                                        <img t-if="candidate.image_128" t-att-src="'/web/image/jobs.candidate/%s/image_128' % candidate.id" alt=""/>
+                                        <i t-else="" class="fa fa-user"/>
+                                    </div>
+                                    <div>
+                                        <strong t-out="candidate.name"/>
+                                        <div t-if="candidate.headline" t-out="candidate.headline"/>
+                                        <small><t t-out="candidate.city"/><t t-if="candidate.email"> · <t t-out="candidate.email"/></t></small>
+                                    </div>
+                                    <a href="/my/jobs/profile" target="_blank" class="avj-link ms-auto">Edit profile</a>
+                                </div>
+                                <t t-else="">
+                                    <p class="avj-note">This starts your Aveenix Jobs profile; add your experience and education
+                                        to it later from My Account.</p>
+                                    <div class="avj-form-grid">
+                                        <div class="avj-field">
+                                            <label for="avj_apply_name">Full name *</label>
+                                            <input id="avj_apply_name" type="text" name="name" required="required" maxlength="255"
+                                                   t-attf-class="form-control #{'is-invalid' if errors.get('name') else ''}"
+                                                   t-att-value="form.get('name', request.env.user.name)"/>
+                                            <div class="invalid-feedback" t-out="errors.get('name')"/>
+                                        </div>
+                                        <div class="avj-field">
+                                            <label for="avj_apply_phone">Phone</label>
+                                            <input id="avj_apply_phone" type="tel" name="phone" maxlength="64" class="form-control"
+                                                   t-att-value="form.get('phone')"/>
+                                        </div>
+                                        <div class="avj-field">
+                                            <label for="avj_apply_city">Where you live *</label>
+                                            <input id="avj_apply_city" type="text" name="city" required="required" maxlength="255"
+                                                   t-attf-class="form-control #{'is-invalid' if errors.get('city') else ''}"
+                                                   t-att-value="form.get('city')" placeholder="e.g. Hamilton"/>
+                                            <div class="invalid-feedback" t-out="errors.get('city')"/>
+                                        </div>
+                                        <div class="avj-field">
+                                            <label for="avj_apply_headline">Headline</label>
+                                            <input id="avj_apply_headline" type="text" name="headline" maxlength="255" class="form-control"
+                                                   t-att-value="form.get('headline')" placeholder="e.g. Qualified chef with 5 years' experience"/>
+                                        </div>
+                                        <div class="avj-field avj-field-full">
+                                            <label>Right to work in New Zealand *</label>
+                                            <div t-attf-class="avj-pick #{'is-invalid' if errors.get('work_rights') else ''}">
+                                                <label t-foreach="work_rights" t-as="option" class="avj-pick-item">
+                                                    <input type="radio" name="work_rights" t-att-value="option[0]"
+                                                           t-att-checked="form.get('work_rights') == option[0]"/>
+                                                    <span t-out="option[1]"/>
+                                                </label>
+                                            </div>
+                                            <div t-if="errors.get('work_rights')" class="text-danger small mt-1" t-out="errors['work_rights']"/>
+                                        </div>
+                                    </div>
+                                </t>
+                            </fieldset>
+                            <fieldset>
+                                <legend>CV</legend>
+                                <t t-if="candidate.cv">
+                                    <label class="avj-radio"><input type="radio" name="cv_choice" value="profile"
+                                        t-att-checked="form.get('cv_choice') != 'upload'"/>
+                                        Use the CV on my profile: <strong t-out="candidate.cv_filename or 'CV'"/></label>
+                                    <label class="avj-radio"><input type="radio" name="cv_choice" value="upload"
+                                        t-att-checked="form.get('cv_choice') == 'upload'"/> Upload a different CV</label>
+                                </t>
+                                <input type="file" name="cv" accept=".pdf,.doc,.docx,.odt,.rtf,.txt"
+                                       t-attf-class="form-control mt-2 #{'is-invalid' if errors.get('cv') else ''}"/>
+                                <div class="invalid-feedback" t-out="errors.get('cv')"/>
+                                <small class="avj-note">PDF, Word or text file, up to 5 MB.</small>
+                            </fieldset>
+                            <fieldset>
+                                <legend>Cover letter</legend>
+                                <textarea name="cover_letter" rows="8" maxlength="8000" class="form-control"
+                                          placeholder="Why you are a good fit for this job (optional)"
+                                          t-out="form.get('cover_letter') or ''"/>
+                            </fieldset>
+                            <div class="avj-form-submit">
+                                <button type="submit" class="avj-btn avj-btn-lg">Send application</button>
+                                <p class="avj-note"><t t-out="company.name"/> will see your profile, CV and cover letter.</p>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Companies ────────────────────────────────────────────────── -->
+    <template id="jobs_companies" name="Aveenix Jobs: Companies">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_companies'"/>
+            <t t-set="additional_title" t-value="'Companies hiring'"/>
+            <div id="wrap" class="av-jobs-page">
+                <section class="avj-page-head">
+                    <div class="avj-container">
+                        <nav class="avj-breadcrumb"><a href="/jobs">Jobs</a> / <span>Companies</span></nav>
+                        <h1>Companies on Aveenix Jobs</h1>
+                        <p>See who is hiring and what it is like to work there.</p>
+                        <form action="/jobs/companies" method="get" class="avj-inline-search" role="search">
+                            <input type="text" name="what" class="form-control" maxlength="255" t-att-value="what or None"
+                                   placeholder="Company name" aria-label="Company name"/>
+                            <button type="submit" class="avj-btn avj-btn-light">Search</button>
+                        </form>
+                    </div>
+                </section>
+                <section class="avj-section">
+                    <div class="avj-container">
+                        <div t-if="companies" class="avj-companies">
+                            <t t-foreach="companies" t-as="company">
+                                <t t-call="aveenix_jobs.jobs_company_tile">
+                                    <t t-set="job_count" t-value="company.open_job_count"/>
+                                </t>
+                            </t>
+                        </div>
+                        <div t-else="" class="avj-empty">
+                            <i class="fa fa-building-o"/>
+                            <h3 t-if="what">No companies match “<t t-out="what"/>”</h3>
+                            <h3 t-else="">No companies yet</h3>
+                            <p>Hiring? Add your company and post your first job for free.</p>
+                            <a href="/jobs/employers" class="avj-btn">For employers</a>
+                        </div>
+                        <div class="avj-pager"><t t-call="website.pager"/></div>
+                    </div>
+                </section>
+                <t t-call="aveenix_jobs.jobs_cta"/>
+            </div>
+        </t>
+    </template>
+
+    <template id="jobs_company" name="Aveenix Jobs: Company">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_company'"/>
+            <t t-set="additional_title" t-value="'%s jobs' % company.name"/>
+            <div id="wrap" class="av-jobs-page">
+                <t t-if="preview" t-call="aveenix_jobs.jobs_preview_bar">
+                    This company page goes live once the Aveenix team approves it.
+                    <a t-if="company.owner_id == request.env.user" href="/my/jobs/company">Edit the company</a>
+                </t>
+                <section t-attf-class="avj-company-head #{'has-cover' if company.cover_image else ''}"
+                         t-att-style="'background-image: url(%s)' % website.image_url(company, 'cover_image') if company.cover_image else None">
+                    <div class="avj-container">
+                        <nav class="avj-breadcrumb"><a href="/jobs">Jobs</a> / <a href="/jobs/companies">Companies</a> / <span t-out="company.name"/></nav>
+                        <div class="avj-job-title">
+                            <div class="avj-logo avj-logo-xl">
+                                <img t-if="company.image_128" t-att-src="website.image_url(company, 'image_256')" t-att-alt="company.name"/>
+                                <i t-else="" class="fa fa-building-o"/>
+                            </div>
+                            <div>
+                                <h1 t-out="company.name"/>
+                                <p t-if="company.tagline" class="avj-tagline" t-out="company.tagline"/>
+                                <ul class="avj-job-meta">
+                                    <li t-if="company.classification_id"><i class="fa fa-industry"/> <t t-out="company.classification_id.name"/></li>
+                                    <li t-if="company.size"><i class="fa fa-users"/> <t t-out="dict(company._fields['size'].selection).get(company.size)"/></li>
+                                    <li t-if="company._location()"><i class="fa fa-map-marker"/> <t t-out="company._location()"/></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section class="avj-section">
+                    <div class="avj-container avj-job-grid">
+                        <div class="avj-job-main">
+                            <article t-if="company.about" class="avj-panel">
+                                <h2>About <t t-out="company.name"/></h2>
+                                <div class="avj-richtext" t-out="company._about_html()"/>
+                            </article>
+                            <div class="avj-panel" id="jobs">
+                                <h2>Jobs at <t t-out="company.name"/></h2>
+                                <div t-if="jobs" class="avj-list">
+                                    <t t-foreach="jobs" t-as="job">
+                                        <t t-call="aveenix_jobs.jobs_job_card"/>
+                                    </t>
+                                </div>
+                                <p t-else="" class="avj-note">No open jobs right now. Check back soon.</p>
+                            </div>
+                        </div>
+                        <aside class="avj-job-side">
+                            <div class="avj-panel">
+                                <h2>Contact</h2>
+                                <ul class="avj-contact">
+                                    <li t-if="company.website"><i class="fa fa-globe"/> <a t-att-href="company.website" target="_blank" rel="noopener nofollow" t-out="company.website.split('//')[-1].rstrip('/')"/></li>
+                                    <li t-if="company.phone"><i class="fa fa-phone"/> <a t-attf-href="tel:#{company.phone}" t-out="company.phone"/></li>
+                                    <li t-if="company.email"><i class="fa fa-envelope"/> <a t-attf-href="mailto:#{company.email}" t-out="company.email"/></li>
+                                    <li t-if="company.street or company.city"><i class="fa fa-map-marker"/>
+                                        <span><t t-out="', '.join(filter(None, [company.street, company.city, company.zip]))"/></span></li>
+                                </ul>
+                            </div>
+                        </aside>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+
+    <!-- ── Employers ────────────────────────────────────────────────── -->
+    <template id="jobs_employers" name="Aveenix Jobs: Employers">
+        <t t-call="website.layout">
+            <t t-set="pageName" t-value="'jobs_employers'"/>
+            <t t-set="additional_title" t-value="'Hire on Aveenix Jobs'"/>
+            <div id="wrap" class="av-jobs-page">
+                <section class="avj-hero avj-hero-left">
+                    <div class="avj-container">
+                        <span class="avj-eyebrow">For employers</span>
+                        <h1>Hire on Aveenix Jobs</h1>
+                        <p>Post job ads for free, see every applicant's profile and CV in one place, and
+                           move the right people to interview.</p>
+                        <div class="avj-hero-actions">
+                            <t t-if="company">
+                                <a href="/my/jobs/postings/new" class="avj-btn avj-btn-light avj-btn-lg">Post a job</a>
+                                <a href="/my/jobs/postings" class="avj-btn avj-btn-outline avj-btn-lg">Your job ads</a>
+                            </t>
+                            <a t-else="" href="/my/jobs/company" class="avj-btn avj-btn-light avj-btn-lg">Add your company</a>
+                        </div>
+                    </div>
+                </section>
+                <section class="avj-section">
+                    <div class="avj-container">
+                        <div class="avj-section-head">
+                            <h2>How it works</h2>
+                        </div>
+                        <ol class="avj-steps avj-steps-4">
+                            <li>
+                                <strong>Add your company</strong>
+                                <p>Your logo, what you do and what it is like to work with you.</p>
+                            </li>
+                            <li>
+                                <strong>We check it once</strong>
+                                <p>The Aveenix team approves each new company, which keeps fake job ads off the site.</p>
+                            </li>
+                            <li>
+                                <strong>Post your jobs</strong>
+                                <p>An ad goes live as soon as you open it and runs for 30 days, or to your closing date.</p>
+                            </li>
+                            <li>
+                                <strong>Hire</strong>
+                                <p>Shortlist, interview and hire. Candidates hear from you at every step.</p>
+                            </li>
+                        </ol>
+                    </div>
+                </section>
+                <section class="avj-section avj-section-alt">
+                    <div class="avj-container">
+                        <div class="avj-features">
+                            <div>
+                                <i class="fa fa-tag"/>
+                                <h3>Free job ads</h3>
+                                <p>Post as many jobs as you need.</p>
+                            </div>
+                            <div>
+                                <i class="fa fa-id-card-o"/>
+                                <h3>Full profiles</h3>
+                                <p>Experience, education, skills, right to work and CV with every application.</p>
+                            </div>
+                            <div>
+                                <i class="fa fa-comments-o"/>
+                                <h3>Messages</h3>
+                                <p>Talk to candidates on their application; replies come by email too.</p>
+                            </div>
+                            <div>
+                                <i class="fa fa-google"/>
+                                <h3>Seen on Google</h3>
+                                <p>Every ad carries the job data Google for Jobs reads.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+</odoo>

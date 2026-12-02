@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_connect_nzbn_import_list" model="ir.ui.view">
+        <field name="name">connect.nzbn.import.list</field>
+        <field name="model">connect.nzbn.import</field>
+        <field name="arch" type="xml">
+            <list string="NZBN API Imports">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="industry_code" optional="show"/>
+                <field name="category_id"/>
+                <field name="imported_count"/>
+                <field name="total_items" optional="show"/>
+                <field name="last_run" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state == 'running'" decoration-success="state == 'done'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_connect_nzbn_import_form" model="ir.ui.view">
+        <field name="name">connect.nzbn.import.form</field>
+        <field name="model">connect.nzbn.import</field>
+        <field name="arch" type="xml">
+            <form string="NZBN API Import">
+                <header>
+                    <button name="action_run" type="object" string="Import Next Page" class="btn-primary"
+                            invisible="state != 'running'"/>
+                    <button name="action_restart" type="object" string="Start Over" invisible="state == 'running' and not next_page"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" invisible="not last_error">
+                        <field name="last_error"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="name" placeholder="e.g. plumbing"/>
+                            <field name="industry_code" placeholder="e.g. E323110"/>
+                            <field name="category_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="imported_count"/>
+                            <field name="total_items"/>
+                            <field name="next_page" string="Pages Done"/>
+                            <field name="last_run"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        The scheduled action "Connect: NZBN import" imports one page (50 register entries) of the
+                        import waiting longest every hour, publishing a listing for each registered business, and
+                        refreshes the listings synced longest ago. Listings with an owner keep their own details.
+                    </p>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_connect_nzbn_import" model="ir.actions.act_window">
+        <field name="name">NZBN API Imports</field>
+        <field name="res_model">connect.nzbn.import</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Fill the directory from the NZBN register</p>
+            <p>Add a search term (e.g. "plumbing") and the category its businesses go in; the scheduled
+               action then imports the matching registered businesses page by page.</p>
+        </field>
+    </record>
+
+    <!-- Companies Office bulk data files (the monthly zip from Box) -->
+    <record id="view_connect_nzbn_bulk_list" model="ir.ui.view">
+        <field name="name">connect.nzbn.bulk.list</field>
+        <field name="model">connect.nzbn.bulk</field>
+        <field name="arch" type="xml">
+            <list string="NZBN Bulk Data Files" create="0">
+                <header>
+                    <button name="action_upload" type="object" string="Upload File" class="btn-primary" display="always"/>
+                </header>
+                <field name="name"/>
+                <field name="create_date" string="Uploaded On"/>
+                <field name="matched_count"/>
+                <field name="created_count"/>
+                <field name="updated_count" optional="show"/>
+                <field name="unpublished_count" optional="show"/>
+                <field name="remaining_count" optional="show"/>
+                <field name="state" widget="badge" decoration-info="state in ('waiting', 'running')"
+                       decoration-success="state == 'done'" decoration-danger="state == 'failed'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_connect_nzbn_bulk_form" model="ir.ui.view">
+        <field name="name">connect.nzbn.bulk.form</field>
+        <field name="model">connect.nzbn.bulk</field>
+        <field name="arch" type="xml">
+            <form string="NZBN Bulk Data File" create="0">
+                <header>
+                    <button name="action_run_again" type="object" string="Run Again"
+                            invisible="state not in ('done', 'failed') or not attachment_id"
+                            confirm="Read the file again and update the listings from it?"/>
+                    <field name="state" widget="statusbar" statusbar_visible="waiting,running,done"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-danger" role="alert" invisible="not last_error">
+                        <field name="last_error"/>
+                    </div>
+                    <div class="alert alert-info" role="status" invisible="state not in ('waiting', 'running')">
+                        The scheduled action "Connect: NZBN bulk data file" is working through this file in the
+                        background; reload the page to see how far it is.
+                    </div>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="attachment_id"/>
+                            <field name="create_uid" string="Uploaded By"/>
+                            <field name="create_date" string="Uploaded On"/>
+                            <field name="started_on"/>
+                            <field name="done_on"/>
+                        </group>
+                        <group>
+                            <field name="matched_count"/>
+                            <field name="created_count"/>
+                            <field name="updated_count"/>
+                            <field name="unpublished_count"/>
+                            <field name="remaining_count"/>
+                        </group>
+                    </group>
+                    <div class="text-muted">
+                        <p>From the file, Connect lists every <strong>registered</strong> company that gave a
+                           <strong>public address in New Zealand</strong> and whose <strong>industry code</strong> one of
+                           the categories takes (see "Industry Codes" under Configuration &gt; Categories). Sole traders,
+                           trusts, societies, directors and shareholders are never read, and a company's registered
+                           office is never shown: it is often its accountant's.</p>
+                        <p>New companies get a published listing. Listings already there are refreshed, but a listing
+                           with an owner keeps the owner's details and a listing the team unpublished stays
+                           unpublished, so to take a listing down for good, unpublish it rather than delete it (a
+                           deleted one comes back with the next file). Listings whose company is no longer registered
+                           are unpublished.</p>
+                        <p>The file has no phone numbers or emails. With an NZBN API key in the settings, the
+                           "Connect: NZBN import" scheduled action adds them from the register, 50 listings an hour.</p>
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_connect_nzbn_bulk" model="ir.actions.act_window">
+        <field name="name">NZBN Bulk Data Files</field>
+        <field name="res_model">connect.nzbn.bulk</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Fill the directory from the monthly register file</p>
+            <p>Download the zip from the "Companies Office Bulk Data" folder on Box and
+               <a href="/connect/nzbn/bulk/upload">upload it</a> as it is. A scheduled action then creates and
+               refreshes the listings.</p>
+        </field>
+    </record>
+
+    <template id="connect_nzbn_bulk_upload" name="Aveenix Connect: Upload NZBN Bulk Data">
+        <t t-call="website.layout">
+            <div id="wrap" class="av-connect-page">
+                <section class="avc-page-head">
+                    <div class="avc-container">
+                        <h1>Upload NZBN bulk data</h1>
+                        <p>The monthly zip from the "Companies Office Bulk Data" folder on Box, as downloaded
+                           (up to <t t-out="max_size_mb"/> MB).</p>
+                    </div>
+                </section>
+                <section class="avc-section">
+                    <div class="avc-container">
+                        <form action="/connect/nzbn/bulk/upload" method="post" enctype="multipart/form-data" class="avc-form">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <div t-if="error" class="alert alert-danger" role="alert" t-out="error"/>
+                            <label for="avc_nzbn_bulk_file" class="form-label">Zip file</label>
+                            <input id="avc_nzbn_bulk_file" type="file" name="data_file" accept=".zip,application/zip"
+                                   required="required" class="form-control"/>
+                            <p class="text-muted small mt-2">Uploading can take a few minutes. Once it is done you are
+                               taken to the file in the backend, where you can follow the import.</p>
+                            <div class="d-flex gap-3 align-items-center mt-3">
+                                <button type="submit" class="avc-btn">Upload</button>
+                                <a href="/odoo/action-aveenix_connect.action_connect_nzbn_bulk">Back to the bulk data files</a>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+            </div>
+        </t>
+    </template>
+
+    <record id="action_connect_nzbn_search" model="ir.actions.act_window">
+        <field name="name">Import from NZBN</field>
+        <field name="res_model">connect.nzbn.search</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

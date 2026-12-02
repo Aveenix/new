@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_jobs_candidate_list" model="ir.ui.view">
+        <field name="name">jobs.candidate.list</field>
+        <field name="model">jobs.candidate</field>
+        <field name="arch" type="xml">
+            <list string="Candidates">
+                <field name="name"/>
+                <field name="headline" optional="show"/>
+                <field name="city"/>
+                <field name="email" optional="show"/>
+                <field name="phone" optional="hide"/>
+                <field name="work_rights" optional="show"/>
+                <field name="create_date" string="Signed Up" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_jobs_candidate_form" model="ir.ui.view">
+        <field name="name">jobs.candidate.form</field>
+        <field name="model">jobs.candidate</field>
+        <field name="arch" type="xml">
+            <form string="Candidate">
+                <sheet>
+                    <field name="image_1920" widget="image" class="oe_avatar" options="{'preview_image': 'image_128'}"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                        <field name="headline" placeholder="Headline"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="user_id"/>
+                            <field name="email" widget="email"/>
+                            <field name="phone" widget="phone"/>
+                            <field name="city"/>
+                            <field name="cv" filename="cv_filename"/>
+                            <field name="cv_filename" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="work_rights"/>
+                            <field name="availability"/>
+                            <field name="classification_ids" widget="many2many_tags"/>
+                            <field name="employment_type"/>
+                            <label for="expected_salary"/>
+                            <div class="o_row">
+                                <field name="expected_salary"/>
+                                <field name="expected_salary_period"/>
+                            </div>
+                            <field name="linkedin_url" widget="url"/>
+                            <field name="portfolio_url" widget="url"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="About" name="about">
+                            <field name="summary"/>
+                            <field name="skills" placeholder="Skills, separated by commas"/>
+                        </page>
+                        <page string="Experience" name="experience">
+                            <field name="experience_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="company_name"/>
+                                    <field name="city"/>
+                                    <field name="date_start"/>
+                                    <field name="date_end"/>
+                                    <field name="is_current"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Education" name="education">
+                            <field name="education_ids">
+                                <list editable="bottom">
+                                    <field name="name"/>
+                                    <field name="institution"/>
+                                    <field name="year_end"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Applications" name="applications">
+                            <field name="application_ids" readonly="1">
+                                <list>
+                                    <field name="job_id"/>
+                                    <field name="employer_id"/>
+                                    <field name="create_date" string="Applied On"/>
+                                    <field name="stage" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_jobs_candidate_search" model="ir.ui.view">
+        <field name="name">jobs.candidate.search</field>
+        <field name="model">jobs.candidate</field>
+        <field name="arch" type="xml">
+            <search string="Candidates">
+                <field name="name"/>
+                <field name="headline"/>
+                <field name="city"/>
+                <field name="skills"/>
+                <field name="classification_ids"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_jobs_candidate" model="ir.actions.act_window">
+        <field name="name">Candidates</field>
+        <field name="res_model">jobs.candidate</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No candidates yet</p>
+            <p>Job seekers create their profile from My Account on Aveenix Jobs.</p>
+        </field>
+    </record>
+</odoo>

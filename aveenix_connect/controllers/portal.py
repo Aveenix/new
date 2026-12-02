@@ -7,6 +7,7 @@ from ..models.connect_business import WEEKDAYS
 from .main import parse_listing_details, read_image
 
 _MAX_PHOTOS = 12
+_MAX_LICENCES = 10
 
 
 class ConnectPortal(CustomerPortal):
@@ -37,7 +38,7 @@ class ConnectPortal(CustomerPortal):
         })
         return request.render('aveenix_connect.portal_my_connect', values)
 
-    def _edit_values(self, business, form=None, errors=None, saved=False):
+    def _edit_values(self, business, form=None, errors=None, saved=False, claimed=False):
         values = self._prepare_portal_layout_values()
         hours = {h.dayofweek: h for h in business.hours_ids}
         values.update({
@@ -45,6 +46,11 @@ class ConnectPortal(CustomerPortal):
             'form': form or {},
             'errors': errors or {},
             'saved': saved,
+            'claimed': claimed,
+            # Licences are the team's to check: owners see and add them
+            # through this controller only, never by direct access.
+            'licences': business.sudo().licence_ids,
+            'licence_types': request.env['connect.licence.type'].search([]),
             'weekdays': WEEKDAYS,
             'hours': {day: (h.hour_from, h.hour_to) for day, h in hours.items()},
             'format_hour': request.env['connect.business.hours']._format_hour,
@@ -55,12 +61,12 @@ class ConnectPortal(CustomerPortal):
         return values
 
     @http.route('/my/connect/<int:business_id>', type='http', auth='user', website=True, methods=['GET'])
-    def portal_my_connect_listing(self, business_id, saved=None, **kw):
+    def portal_my_connect_listing(self, business_id, saved=None, claimed=None, **kw):
         business = self._owned_business(business_id)
         if not business:
             return request.redirect('/my/connect')
         return request.render('aveenix_connect.portal_my_connect_listing',
-                              self._edit_values(business, saved=bool(saved)))
+                              self._edit_values(business, saved=bool(saved), claimed=bool(claimed)))
 
     @http.route('/my/connect/<int:business_id>', type='http', auth='user', website=True,
                 methods=['POST'], sitemap=False)
@@ -86,6 +92,10 @@ class ConnectPortal(CustomerPortal):
         kept = business.image_ids.filtered(lambda p: p.id not in remove_ids)
         if len(kept) + len(photos) > _MAX_PHOTOS:
             errors['photos'] = _('A listing can show up to %s photos.', _MAX_PHOTOS)
+        licences = business.sudo().licence_ids
+        remove_licence_ids = {int(i) for i in request.httprequest.form.getlist('remove_licence_ids') if i.isdigit()}
+        kept_licences = licences.filtered(lambda lic: lic.id not in remove_licence_ids)
+        new_licence = self._parse_licence(post, kept_licences, errors)
         if errors:
             return request.render('aveenix_connect.portal_my_connect_listing',
                                   self._edit_values(business, post, errors))
@@ -104,10 +114,33 @@ class ConnectPortal(CustomerPortal):
                 request.env['connect.business.image'].create([
                     {'business_id': business.id, 'image_1920': photo} for photo in photos if photo
                 ])
+                (licences - kept_licences).unlink()
+                if new_licence:
+                    # A new licence always waits for the team's check.
+                    request.env['connect.licence'].sudo().create(dict(new_licence, business_id=business.id))
         except UserError as e:  # also AccessError / ValidationError, e.g. an unreadable image
             return request.render('aveenix_connect.portal_my_connect_listing',
                                   self._edit_values(business, post, {'save': str(e)}))
         return request.redirect('/my/connect/%s?saved=1' % business.id)
+
+    def _parse_licence(self, post, kept_licences, errors):
+        """{'type_id', 'number'} of the licence the owner adds, or None."""
+        type_id = post.get('licence_type_id') or ''
+        number = (post.get('licence_number') or '').strip()[:64]
+        if not type_id and not number:
+            return None
+        licence_type = request.env['connect.licence.type'].browse(int(type_id)).exists() \
+            if type_id.isdigit() else None
+        if not licence_type or not number:
+            errors['licence'] = _('Choose the licence and enter its number.')
+        elif licence_type in kept_licences.type_id:
+            errors['licence'] = _('This listing already has a %s licence; remove it first to change the number.',
+                                  licence_type.name)
+        elif len(kept_licences) >= _MAX_LICENCES:
+            errors['licence'] = _('A listing can hold up to %s licences.', _MAX_LICENCES)
+        else:
+            return {'type_id': licence_type.id, 'number': number}
+        return None
 
     def _parse_hours(self, post, errors):
         """{day: (opens, closes)} from the HH:MM inputs; closed days are left out."""

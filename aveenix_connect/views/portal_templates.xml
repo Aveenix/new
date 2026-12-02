@@ -60,21 +60,25 @@
 
     <template id="portal_my_connect_listing" name="Edit My Connect Listing">
         <t t-call="portal.portal_layout">
-            <t t-set="o_portal_fullwidth_alert" t-value="True"/>
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 mb-3">
                 <h3 class="mb-0" t-out="business.name"/>
                 <a t-att-href="business.website_url" class="btn btn-secondary btn-sm">
                     <i class="fa fa-external-link"/> View on Aveenix Connect
                 </a>
             </div>
+            <div t-if="claimed" class="alert alert-success">You're verified: this listing is now yours to update.</div>
             <div t-if="saved" class="alert alert-success">Your listing was updated.</div>
             <div t-if="not business.is_published" class="alert alert-info">
                 This listing is waiting for approval and isn't visible on the website yet.
             </div>
             <div t-if="errors" class="alert alert-danger">
                 Please correct the highlighted fields.
-                <div t-foreach="[errors.get(k) for k in ('hours', 'photos', 'logo', 'save') if errors.get(k)]" t-as="message" t-out="message"/>
+                <div t-foreach="[errors.get(k) for k in ('hours', 'photos', 'logo', 'licence', 'save') if errors.get(k)]" t-as="message" t-out="message"/>
             </div>
+            <p class="text-muted small">
+                <t t-if="business.is_verified"><i class="fa fa-check-circle text-success"/> Verified Business</t>
+                <t t-if="business.nzbn"> · NZBN <t t-out="business.nzbn"/></t>
+            </p>
 
             <form t-attf-action="/my/connect/#{business.id}" method="post" enctype="multipart/form-data" class="avc-form avc-form-portal">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -94,6 +98,13 @@
                             <label for="avc_logo" class="form-label">Replace logo</label>
                             <input id="avc_logo" type="file" name="logo" accept="image/*" class="form-control"/>
                         </div>
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Services</legend>
+                    <div class="avc-form-grid">
+                        <t t-call="aveenix_connect.connect_service_fields"/>
                     </div>
                 </fieldset>
 
@@ -142,6 +153,44 @@
                     </div>
                     <label for="avc_photos" class="form-label mt-2">Add photos</label>
                     <input id="avc_photos" type="file" name="photos" accept="image/*" multiple="multiple" class="form-control"/>
+                </fieldset>
+
+                <fieldset>
+                    <legend>Licences</legend>
+                    <p class="text-muted small">
+                        Add a trade or professional licence. Our team checks the number on the public register,
+                        then your listing shows its badge (e.g. Licensed Builder).
+                    </p>
+                    <table t-if="licences" class="table table-sm align-middle">
+                        <tr t-foreach="licences" t-as="licence">
+                            <td t-out="licence.type_id.name"/>
+                            <td t-out="licence.number"/>
+                            <td>
+                                <span t-if="licence.state == 'verified'" class="badge text-bg-success">Checked</span>
+                                <span t-elif="licence.state == 'rejected'" class="badge text-bg-danger">Not confirmed</span>
+                                <span t-else="" class="badge text-bg-warning">Waiting for check</span>
+                            </td>
+                            <td class="text-end">
+                                <label class="form-check-label">
+                                    <input type="checkbox" class="form-check-input" name="remove_licence_ids" t-att-value="licence.id"/> Remove
+                                </label>
+                            </td>
+                        </tr>
+                    </table>
+                    <div t-if="licence_types" class="row g-2">
+                        <div class="col-sm-6">
+                            <select name="licence_type_id" class="form-select" aria-label="Licence">
+                                <option value="">Add a licence…</option>
+                                <option t-foreach="licence_types" t-as="licence_type" t-att-value="licence_type.id"
+                                        t-att-selected="str(licence_type.id) == form.get('licence_type_id') or None"
+                                        t-out="licence_type.register_name or licence_type.name"/>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <input type="text" name="licence_number" maxlength="64" class="form-control" placeholder="Licence number"
+                                   aria-label="Licence number" t-att-value="form.get('licence_number')"/>
+                        </div>
+                    </div>
                 </fieldset>
 
                 <button type="submit" class="btn btn-primary">Save changes</button>

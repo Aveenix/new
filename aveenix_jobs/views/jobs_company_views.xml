@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_jobs_company_list" model="ir.ui.view">
+        <field name="name">jobs.company.list</field>
+        <field name="model">jobs.company</field>
+        <field name="arch" type="xml">
+            <list string="Companies" decoration-warning="state == 'pending'" decoration-muted="state == 'rejected'">
+                <field name="name"/>
+                <field name="owner_id" widget="many2one_avatar_user"/>
+                <field name="classification_id" optional="show"/>
+                <field name="city" optional="show"/>
+                <field name="open_job_count" optional="show"/>
+                <field name="create_date" string="Signed Up" optional="hide"/>
+                <field name="state" widget="badge" decoration-success="state == 'approved'"
+                       decoration-warning="state == 'pending'" decoration-danger="state == 'rejected'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_jobs_company_form" model="ir.ui.view">
+        <field name="name">jobs.company.form</field>
+        <field name="model">jobs.company</field>
+        <field name="arch" type="xml">
+            <form string="Company">
+                <header>
+                    <button name="action_approve" type="object" string="Approve" class="btn-primary"
+                            invisible="state == 'approved'"/>
+                    <button name="action_reject" type="object" string="Reject"
+                            invisible="state == 'rejected'"
+                            confirm="The recruiter is emailed the reason for rejecting. Reject this company?"/>
+                    <field name="state" widget="statusbar"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_jobs" type="object" class="oe_stat_button" icon="fa-briefcase">
+                            <field name="open_job_count" widget="statinfo" string="Live Ads"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="image_1920" widget="image" class="oe_avatar" options="{'preview_image': 'image_128'}"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="Company name"/></h1>
+                        <field name="tagline" placeholder="Tagline"/>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="owner_id" widget="many2one_avatar_user"/>
+                            <field name="classification_id"/>
+                            <field name="size"/>
+                            <field name="nzbn"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group>
+                            <field name="website" widget="url"/>
+                            <field name="email" widget="email"/>
+                            <field name="phone" widget="phone"/>
+                            <label for="street" string="Address"/>
+                            <div class="o_address_format">
+                                <field name="street" placeholder="Street" class="o_address_street"/>
+                                <field name="city" placeholder="City" class="o_address_city"/>
+                                <field name="zip" placeholder="Postcode" class="o_address_zip"/>
+                                <field name="country_id" placeholder="Country" class="o_address_country"/>
+                            </div>
+                        </group>
+                    </group>
+                    <group invisible="state == 'approved'">
+                        <field name="reject_reason" placeholder="Why the company is not approved; emailed to the recruiter."/>
+                    </group>
+                    <notebook>
+                        <page string="About" name="about">
+                            <field name="about"/>
+                        </page>
+                        <page string="Cover Image" name="cover">
+                            <field name="cover_image" widget="image"/>
+                        </page>
+                        <page string="Job Ads" name="jobs">
+                            <field name="job_ids" readonly="1">
+                                <list>
+                                    <field name="name"/>
+                                    <field name="city"/>
+                                    <field name="date_posted"/>
+                                    <field name="date_closing"/>
+                                    <field name="application_count"/>
+                                    <field name="state" widget="badge"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_jobs_company_search" model="ir.ui.view">
+        <field name="name">jobs.company.search</field>
+        <field name="model">jobs.company</field>
+        <field name="arch" type="xml">
+            <search string="Companies">
+                <field name="name"/>
+                <field name="owner_id"/>
+                <field name="city"/>
+                <filter name="pending" string="To Approve" domain="[('state', '=', 'pending')]"/>
+                <filter name="approved" string="Approved" domain="[('state', '=', 'approved')]"/>
+                <filter name="rejected" string="Rejected" domain="[('state', '=', 'rejected')]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_classification" string="Industry" context="{'group_by': 'classification_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_jobs_company" model="ir.actions.act_window">
+        <field name="name">Companies</field>
+        <field name="res_model">jobs.company</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No companies to approve</p>
+            <p>Recruiters add their company from My Account on the website. Approve it once and its
+               job ads go live on Aveenix Jobs.</p>
+        </field>
+    </record>
+</odoo>

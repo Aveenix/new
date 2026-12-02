@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <!-- Starter classifications; the team renames, adds and archives them freely. -->
+    <record id="classification_accounting" model="jobs.classification">
+        <field name="name">Accounting &amp; Finance</field>
+        <field name="icon">fa-calculator</field>
+        <field name="sequence">10</field>
+    </record>
+    <record id="classification_admin" model="jobs.classification">
+        <field name="name">Administration &amp; Office</field>
+        <field name="icon">fa-folder-open</field>
+        <field name="sequence">20</field>
+    </record>
+    <record id="classification_agriculture" model="jobs.classification">
+        <field name="name">Agriculture &amp; Horticulture</field>
+        <field name="icon">fa-leaf</field>
+        <field name="sequence">30</field>
+    </record>
+    <record id="classification_arts_media" model="jobs.classification">
+        <field name="name">Arts, Media &amp; Design</field>
+        <field name="icon">fa-paint-brush</field>
+        <field name="sequence">40</field>
+    </record>
+    <record id="classification_construction" model="jobs.classification">
+        <field name="name">Construction</field>
+        <field name="icon">fa-building</field>
+        <field name="sequence">50</field>
+    </record>
+    <record id="classification_customer_service" model="jobs.classification">
+        <field name="name">Customer Service</field>
+        <field name="icon">fa-headphones</field>
+        <field name="sequence">60</field>
+    </record>
+    <record id="classification_education" model="jobs.classification">
+        <field name="name">Education &amp; Childcare</field>
+        <field name="icon">fa-graduation-cap</field>
+        <field name="sequence">70</field>
+    </record>
+    <record id="classification_engineering" model="jobs.classification">
+        <field name="name">Engineering</field>
+        <field name="icon">fa-cogs</field>
+        <field name="sequence">80</field>
+    </record>
+    <record id="classification_government" model="jobs.classification">
+        <field name="name">Government &amp; Public Sector</field>
+        <field name="icon">fa-university</field>
+        <field name="sequence">90</field>
+    </record>
+    <record id="classification_healthcare" model="jobs.classification">
+        <field name="name">Healthcare &amp; Nursing</field>
+        <field name="icon">fa-heartbeat</field>
+        <field name="sequence">100</field>
+    </record>
+    <record id="classification_hospitality" model="jobs.classification">
+        <field name="name">Hospitality &amp; Tourism</field>
+        <field name="icon">fa-cutlery</field>
+        <field name="sequence">110</field>
+    </record>
+    <record id="classification_hr" model="jobs.classification">
+        <field name="name">HR &amp; Recruitment</field>
+        <field name="icon">fa-users</field>
+        <field name="sequence">120</field>
+    </record>
+    <record id="classification_it" model="jobs.classification">
+        <field name="name">IT &amp; Technology</field>
+        <field name="icon">fa-laptop</field>
+        <field name="sequence">130</field>
+    </record>
+    <record id="classification_legal" model="jobs.classification">
+        <field name="name">Legal</field>
+        <field name="icon">fa-balance-scale</field>
+        <field name="sequence">140</field>
+    </record>
+    <record id="classification_management" model="jobs.classification">
+        <field name="name">Management &amp; Executive</field>
+        <field name="icon">fa-briefcase</field>
+        <field name="sequence">150</field>
+    </record>
+    <record id="classification_manufacturing" model="jobs.classification">
+        <field name="name">Manufacturing &amp; Production</field>
+        <field name="icon">fa-industry</field>
+        <field name="sequence">160</field>
+    </record>
+    <record id="classification_marketing" model="jobs.classification">
+        <field name="name">Marketing &amp; Communications</field>
+        <field name="icon">fa-bullhorn</field>
+        <field name="sequence">170</field>
+    </record>
+    <record id="classification_real_estate" model="jobs.classification">
+        <field name="name">Real Estate &amp; Property</field>
+        <field name="icon">fa-home</field>
+        <field name="sequence">180</field>
+    </record>
+    <record id="classification_retail" model="jobs.classification">
+        <field name="name">Retail</field>
+        <field name="icon">fa-shopping-bag</field>
+        <field name="sequence">190</field>
+    </record>
+    <record id="classification_sales" model="jobs.classification">
+        <field name="name">Sales</field>
+        <field name="icon">fa-line-chart</field>
+        <field name="sequence">200</field>
+    </record>
+    <record id="classification_science" model="jobs.classification">
+        <field name="name">Science &amp; Research</field>
+        <field name="icon">fa-flask</field>
+        <field name="sequence">210</field>
+    </record>
+    <record id="classification_community" model="jobs.classification">
+        <field name="name">Social &amp; Community Services</field>
+        <field name="icon">fa-handshake-o</field>
+        <field name="sequence">220</field>
+    </record>
+    <record id="classification_trades" model="jobs.classification">
+        <field name="name">Trades &amp; Services</field>
+        <field name="icon">fa-wrench</field>
+        <field name="sequence">230</field>
+    </record>
+    <record id="classification_transport" model="jobs.classification">
+        <field name="name">Transport &amp; Logistics</field>
+        <field name="icon">fa-truck</field>
+        <field name="sequence">240</field>
+    </record>
+</odoo>
