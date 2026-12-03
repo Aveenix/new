@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Freight',
-    'version': '19.0.1.0.3',
+    'version': '19.0.1.2.0',
     'category': 'Inventory/Freight',
     'summary': 'Aveenix Freight website (quotes, tracking, services) and '
                'freight management backend',
@@ -26,12 +26,21 @@ Backend (Freight menu)
 * Ports & airports master data, with a starter set of major hubs
 * Road services (FCL / LCL trucks, Hiab, linehaul, courier), managed by the
   team and offered on the website when a customer picks Road Freight
-* Invoices from shipments, paid online from the customer portal
+* GST on freight charges: 15% at home, 0% when the route crosses a border
+  (Invoicing settings: International Freight), shown on quotes before acceptance
+* Invoices made, confirmed and emailed as soon as a shipment is booked; the
+  customer pays online (card, PayPal) any time from booking to delivery
+* Extra charges after booking (customs, storage...), each on an invoice of its
+  own, emailed for the customer to pay like the first
+* Payment status on every shipment (To Invoice / Not Paid filters), a note to
+  the freight agent and a "payment received" email to the customer when an
+  invoice is paid, and Freight > Invoices
 
 Customer portal (My Account)
 ----------------------------
-* Freight quotes: see the price, accept (books the shipment) or decline
-* Freight shipments: status, history, invoices with Pay now
+* Freight quotes: see the price with GST, accept (books and invoices the
+  shipment) or decline
+* Freight shipments: status, history, amount due with Pay now until paid
     """,
     'author': 'Anantam Innovision Private Limited',
     'website': 'https://anantaminnovision.com/',
@@ -58,7 +67,9 @@ Customer portal (My Account)
         'views/freight_road_service_views.xml',
         'views/freight_quote_views.xml',
         'views/freight_shipment_views.xml',
+        'views/freight_extra_charge_views.xml',
         'views/menus.xml',
+        'views/res_config_settings_views.xml',
         'views/layout.xml',
         'views/freight_templates.xml',
         'views/portal_templates.xml',

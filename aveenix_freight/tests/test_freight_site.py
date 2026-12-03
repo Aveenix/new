@@ -2,6 +2,12 @@ from odoo import http
 from odoo.tests import HttpCase, tagged
 
 
+def mobile_nav(html):
+    """The mobile bottom bar's markup."""
+    start = html.index('<nav class="av-mobile-nav">')
+    return html[start:html.index('</nav>', start)]
+
+
 @tagged('post_install', '-at_install')
 class TestFreightSite(HttpCase):
     """Header and quote form layout the client asked for."""
@@ -19,6 +25,9 @@ class TestFreightSite(HttpCase):
         nav = html[html.index('av-freight-nav'):]
         self.assertInOrder(nav, '<span>Air</span>', '<span>Ocean</span>',
                            '<span>Get a Quote</span>', '<span>Track Shipment</span>')
+        # Mobile bottom bar: the Freight one, not the shop's.
+        self.assertIn('href="/freight/track"', mobile_nav(html))
+        self.assertNotIn('href="/shop"', mobile_nav(html))
 
     def test_quote_modes(self):
         html = self.url_open('/freight/quote').text

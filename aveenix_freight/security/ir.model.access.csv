@@ -13,3 +13,4 @@ access_freight_event_portal,freight.shipment.event.portal,model_freight_shipment
 access_freight_road_service_user,freight.road.service.user,model_freight_road_service,group_freight_user,1,0,0,0
 access_freight_road_service_manager,freight.road.service.manager,model_freight_road_service,group_freight_manager,1,1,1,1
 access_freight_road_service_portal,freight.road.service.portal,model_freight_road_service,base.group_portal,1,0,0,0
+access_freight_extra_charge_user,freight.extra.charge.user,model_freight_extra_charge,group_freight_user,1,1,1,0

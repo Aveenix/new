@@ -105,4 +105,27 @@
             </nav>
         </xpath>
     </template>
+
+    <!-- Mobile bottom nav on Jobs pages, in place of the shop's. -->
+    <template id="jobs_mobile_nav" inherit_id="aveenix_website.aveenix_mobile_nav" name="Aveenix Jobs: Mobile Nav">
+        <xpath expr="//nav[hasclass('av-mobile-nav')]" position="inside">
+            <t t-if="is_jobs_page">
+                <a href="/jobs" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'home' else ''}">
+                    <i class="fa fa-home"/><span>Home</span>
+                </a>
+                <a href="/jobs/search" t-attf-class="av-mobile-nav-item #{'active' if active_nav == 'search' else ''}">
+                    <i class="fa fa-search"/><span>Search</span>
+                </a>
+                <a href="/my/jobs/saved" t-attf-class="av-mobile-nav-item #{'active' if page_name == 'jobs_saved' else ''}">
+                    <i class="fa fa-heart"/><span>Saved</span>
+                </a>
+                <a href="/my/jobs/applications" t-attf-class="av-mobile-nav-item #{'active' if page_name in ('jobs_applications', 'jobs_application') else ''}">
+                    <i class="fa fa-paper-plane-o"/><span>Applications</span>
+                </a>
+                <a href="/my/account" class="av-mobile-nav-item">
+                    <i class="fa fa-user"/><span>Account</span>
+                </a>
+            </t>
+        </xpath>
+    </template>
 </odoo>

@@ -71,6 +71,12 @@ def _bulk_zip(core, addresses, industries, trading_names=(), websites=()):
     return buffer.getvalue()
 
 
+def mobile_nav(html):
+    """The mobile bottom bar's markup."""
+    start = html.index('<nav class="av-mobile-nav">')
+    return html[start:html.index('</nav>', start)]
+
+
 @tagged('post_install', '-at_install')
 class TestConnect(HttpCase):
 
@@ -118,6 +124,8 @@ class TestConnect(HttpCase):
         self.assertLess(footer.index('>Aveenix Connect<'), footer.index('>Aveenix Digital<'))
         self.assertNotIn('/connect/jobs', res.text)
         self.assertNotIn('av-shop-nav', res.text)
+        self.assertIn('href="/connect/search"', mobile_nav(res.text))
+        self.assertNotIn('href="/shop"', mobile_nav(res.text))
 
         res = self.url_open('/connect/search?what=plumb&where=auck')
         self.assertEqual(res.status_code, 200)
@@ -290,6 +298,10 @@ class TestConnect(HttpCase):
         self.assertEqual(listing.owner_id, self.visitor)
         self.assertTrue(listing.is_verified)
         self.assertIn('/my/connect/%s' % listing.id, res.url)
+        # My Account pages keep the Connect header, not the shop's.
+        for page in (res, self.url_open('/my/connect')):
+            self.assertIn('av-connect-nav', page.text)
+            self.assertNotIn('av-shop-nav', page.text)
 
     def test_claim_code_limits(self):
         listing = self.env['connect.business'].create({

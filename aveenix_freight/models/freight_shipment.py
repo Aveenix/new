@@ -1,7 +1,7 @@
 import secrets
 import string
 
-from odoo import _, api, fields, models
+from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError
 
 from .freight_quote import CONTAINER_TYPES, FREIGHT_MODES
@@ -16,6 +16,13 @@ SHIPMENT_STATES = [
     ('out_for_delivery', 'Out for Delivery'),
     ('delivered', 'Delivered'),
     ('cancelled', 'Cancelled'),
+]
+
+PAYMENT_STATES = [
+    ('none', 'Not Invoiced'),
+    ('not_paid', 'Not Paid'),
+    ('partial', 'Partially Paid'),
+    ('paid', 'Paid'),
 ]
 
 # Uppercase letters and digits minus the look-alikes (0/O, 1/I), because a
@@ -33,9 +40,11 @@ def _new_tracking_number():
 
 class FreightShipment(models.Model):
     _name = 'freight.shipment'
-    _inherit = ['portal.mixin', 'mail.thread', 'mail.activity.mixin', 'freight.road.cargo.mixin']
+    _inherit = ['portal.mixin', 'mail.thread', 'mail.activity.mixin', 'freight.road.cargo.mixin',
+                'freight.charges.mixin']
     _description = 'Freight Shipment'
     _order = 'create_date desc, id desc'
+    _freight_amount_field = 'amount'
 
     name = fields.Char(
         string='Reference', required=True, copy=False, readonly=True,
@@ -55,10 +64,6 @@ class FreightShipment(models.Model):
     user_id = fields.Many2one(
         'res.users', string='Freight Agent', tracking=True,
         default=lambda self: self.env.user,
-    )
-    company_id = fields.Many2one(
-        'res.company', string='Company', required=True,
-        default=lambda self: self.env.company,
     )
 
     # Route
@@ -91,15 +96,18 @@ class FreightShipment(models.Model):
     needs_customs = fields.Boolean(string='Customs Clearance')
     needs_insurance = fields.Boolean(string='Cargo Insurance')
 
-    currency_id = fields.Many2one(
-        'res.currency', string='Currency', required=True,
-        default=lambda self: self.env.company.currency_id,
-    )
-    amount = fields.Monetary(string='Freight Charges')
+    amount = fields.Monetary(string='Freight Charges', help='Before GST.')
 
     event_ids = fields.One2many('freight.shipment.event', 'shipment_id', string='Tracking Events')
     invoice_ids = fields.One2many('account.move', 'freight_shipment_id', string='Invoices')
-    invoice_count = fields.Integer(compute='_compute_invoice_count')
+    # Both computed as sudo: the freight team sees whether a shipment is
+    # paid without needing access to Invoicing.
+    invoice_count = fields.Integer(compute='_compute_invoice_count', compute_sudo=True)
+    payment_state = fields.Selection(
+        PAYMENT_STATES, string='Payment Status', compute='_compute_payment_state',
+        store=True, index=True, tracking=True,
+        help='From the confirmed invoices: paid once every one is paid (or in payment).',
+    )
 
     _tracking_number_uniq = models.Constraint(
         'UNIQUE(tracking_number)', 'Tracking numbers must be unique.',
@@ -109,6 +117,22 @@ class FreightShipment(models.Model):
     def _compute_invoice_count(self):
         for shipment in self:
             shipment.invoice_count = len(shipment.invoice_ids)
+
+    @api.depends('invoice_ids.state', 'invoice_ids.payment_state')
+    def _compute_payment_state(self):
+        for shipment in self:
+            # Drafts are not billed yet, and a reversed invoice no longer is.
+            invoices = shipment.invoice_ids.filtered(
+                lambda m: m.state == 'posted' and m.payment_state != 'reversed')
+            states = set(invoices.mapped('payment_state'))
+            if not invoices:
+                shipment.payment_state = 'none'
+            elif states <= {'paid', 'in_payment', 'invoicing_legacy'}:
+                shipment.payment_state = 'paid'
+            elif states & {'paid', 'in_payment', 'partial'}:
+                shipment.payment_state = 'partial'
+            else:
+                shipment.payment_state = 'not_paid'
 
     def _compute_access_url(self):
         super()._compute_access_url()
@@ -161,6 +185,7 @@ class FreightShipment(models.Model):
 
     def action_book(self):
         self.state = 'booked'
+        self._invoice_on_booking()
 
     def action_pick_up(self):
         self.state = 'picked_up'
@@ -188,52 +213,131 @@ class FreightShipment(models.Model):
 
     # ── Invoicing ────────────────────────────────────────────────────────
 
-    def action_create_invoice(self):
-        """Bill the freight charges. The customer pays the invoice from the
-        portal with any published payment provider (card, PayPal, bank
-        transfer), through Odoo's own invoice payment flow."""
+    def _invoice_on_booking(self):
+        """Invoice the charges as soon as the shipment is booked, so the
+        customer can pay any time from booking to delivery (prepaid or
+        postpaid). As sudo: booking is the freight team's to do, and the
+        invoice follows from it whether or not they work in Invoicing. If it
+        cannot be made, the booking stands and the agent is told why."""
+        for shipment in self.sudo().filtered(lambda s: s.amount > 0 and not s._open_invoices()):
+            try:
+                with self.env.cr.savepoint():
+                    invoice, sent = shipment._create_invoice()
+            except UserError as error:
+                problem = _('No invoice was created on booking: %s Fix it, then use Create Invoice.', error)
+            else:
+                if sent:
+                    continue
+                problem = _('Invoice %s is confirmed but not emailed: the customer has no email address.',
+                            invoice._get_html_link())
+            shipment.message_post(
+                body=problem, partner_ids=shipment.user_id.partner_id.ids, subtype_xmlid='mail.mt_note')
+
+    def _open_invoices(self):
+        """Invoices that still bill the customer: not cancelled or reversed."""
+        return self.invoice_ids.filtered(lambda m: m.state != 'cancel' and m.payment_state != 'reversed')
+
+    def _create_invoice(self):
+        """Invoice the freight charges, once."""
         self.ensure_one()
         if self.amount <= 0:
             raise UserError(_('Set the freight charges on %s first.', self.name))
-        if self.invoice_ids.filtered(lambda m: m.state != 'cancel'):
+        if self._open_invoices():
             raise UserError(_('%s is already invoiced.', self.name))
-        product = self.env.ref('aveenix_freight.product_freight_charges')
         route = ' → '.join(filter(None, [
             self.origin_port_id.display_name or self.origin_address,
             self.destination_port_id.display_name or self.destination_address,
         ]))
+        return self._invoice_charge(
+            _('Freight charges %(ref)s (%(mode)s) %(route)s', ref=self.name, mode=self._mode_label(), route=route),
+            self.amount,
+        )
+
+    def _invoice_charge(self, description, amount):
+        """Bill one charge with the shipment's GST (as the quote showed it),
+        confirm the invoice and email it: its "View Invoice" link opens it in
+        the portal, to pay with the published payment providers (card,
+        PayPal) through Odoo's own invoice payment flow. Used for the freight
+        charges and for each extra charge. Returns the invoice and whether it
+        was emailed (not when the customer has no email address)."""
+        self.ensure_one()
+        fiscal_position = self._freight_fiscal_position()
+        if self.is_international and not fiscal_position:
+            raise UserError(_(
+                '%s is international, so its GST is 0%%: choose the fiscal position for international '
+                'freight in Invoicing > Configuration > Settings > Taxes first.', self.name))
         invoice = self.env['account.move'].create({
             'move_type': 'out_invoice',
             'partner_id': self.partner_id.id,
             'currency_id': self.currency_id.id,
             'company_id': self.company_id.id,
+            'fiscal_position_id': fiscal_position.id,
+            # The freight agent is the invoice's salesperson, so its emails
+            # come from them, not from whoever triggered the booking.
+            'invoice_user_id': (self.user_id or self.env.user).id,
             'invoice_origin': self.name,
             'freight_shipment_id': self.id,
-            'invoice_line_ids': [(0, 0, {
-                'product_id': product.id,
-                'name': _('Freight charges %(ref)s (%(mode)s) %(route)s',
-                          ref=self.name, mode=self._mode_label(), route=route),
+            'invoice_line_ids': [Command.create({
+                'product_id': self.env.ref('aveenix_freight.product_freight_charges').id,
+                'name': description,
                 'quantity': 1,
-                'price_unit': self.amount,
+                'price_unit': amount,
+                'tax_ids': [Command.set(self._freight_taxes().ids)],
             })],
         })
+        invoice.action_post()
+        if not invoice.partner_id.email:
+            return invoice, False
+        self.env['account.move.send']._generate_and_send_invoices(invoice, sending_methods={'email'})
+        return invoice, True
+
+    @api.model
+    def _invoice_notification(self, invoice, sent, next_action=None):
+        """The toast after a team member invoices from the shipment; then the
+        form reloads (next_action closes the extra charge dialog instead,
+        which reloads it too)."""
+        if sent:
+            message, kind = _('Invoice %(invoice)s sent to %(email)s.',
+                              invoice=invoice.name, email=invoice.partner_id.email), 'success'
+        else:
+            message, kind = _('Invoice %(invoice)s is confirmed but not sent: %(customer)s has no email '
+                              'address. Add one, then send it from the invoice.',
+                              invoice=invoice.name, customer=invoice.partner_id.display_name), 'warning'
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'message': message,
+                'type': kind,
+                'sticky': kind == 'warning',
+                # Shows the new invoice, the Invoices button and payment status.
+                'next': next_action or {'type': 'ir.actions.client', 'tag': 'soft_reload'},
+            },
+        }
+
+    def action_create_invoice(self):
+        """Create Invoice, for a shipment that was not invoiced on booking."""
+        self.ensure_one()
+        return self._invoice_notification(*self._create_invoice())
+
+    def action_add_extra_charge(self):
+        """Add Extra Charge: customs, storage and the like, found after
+        booking, billed on an invoice of their own."""
+        self.ensure_one()
         return {
             'type': 'ir.actions.act_window',
-            'res_model': 'account.move',
+            'name': _('Add Extra Charge'),
+            'res_model': 'freight.extra.charge',
             'view_mode': 'form',
-            'res_id': invoice.id,
+            'target': 'new',
+            'context': {'default_shipment_id': self.id},
         }
 
     def action_view_invoices(self):
         self.ensure_one()
-        return {
-            'type': 'ir.actions.act_window',
-            'name': _('Invoices'),
-            'res_model': 'account.move',
-            'view_mode': 'list,form',
-            'domain': [('id', 'in', self.invoice_ids.ids)],
-            'context': {'default_move_type': 'out_invoice'},
-        }
+        action = self.env['ir.actions.act_window']._for_xml_id('aveenix_freight.action_freight_invoices')
+        action['domain'] = [('freight_shipment_id', '=', self.id)]
+        return action
 
     def _get_form_action(self):
         self.ensure_one()

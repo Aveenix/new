@@ -1,9 +1,11 @@
 from odoo import http
 from odoo.exceptions import AccessError, MissingError, UserError
 from odoo.http import request
+from odoo.addons.account.controllers.portal import PortalAccount
 from odoo.addons.portal.controllers.portal import CustomerPortal, pager as portal_pager
 
 from ..models.freight_shipment import SHIPMENT_STATES
+from .main import AveenixFreight
 
 _PPG = 20
 
@@ -31,7 +33,8 @@ class FreightPortal(CustomerPortal):
         total = Model.search_count([])
         pager = portal_pager(url=url, total=total, page=page, step=_PPG)
         records = Model.search([], limit=_PPG, offset=pager['offset'])
-        values = self._prepare_portal_layout_values()
+        # The Freight header, as on the /freight pages.
+        values = AveenixFreight()._freight_values(**self._prepare_portal_layout_values())
         values.update({key: records, 'pager': pager, 'page_name': page_name,
                        'state_labels': dict(SHIPMENT_STATES)})
         return request.render(template, values)
@@ -55,7 +58,8 @@ class FreightPortal(CustomerPortal):
         except (AccessError, MissingError):
             return request.redirect('/my')
         values = self._get_page_view_values(
-            quote, access_token, {'quote': quote, 'page_name': 'freight_quote', 'message': message},
+            quote, access_token,
+            AveenixFreight()._freight_values(quote=quote, page_name='freight_quote', message=message),
             'my_freight_quotes_history', False)
         return request.render('aveenix_freight.portal_freight_quote', values)
 
@@ -69,7 +73,7 @@ class FreightPortal(CustomerPortal):
         try:
             if answer == 'accept':
                 shipment = quote.action_portal_accept()
-                return request.redirect(shipment.get_portal_url())
+                return request.redirect(shipment.get_portal_url(query_string='&message=booked'))
             if answer == 'decline':
                 quote.action_portal_decline((reason or '').strip()[:255] or None)
                 return request.redirect(quote.get_portal_url(query_string='&message=declined'))
@@ -79,18 +83,32 @@ class FreightPortal(CustomerPortal):
         return request.redirect(quote.get_portal_url())
 
     @http.route('/my/freight/shipments/<int:shipment_id>', type='http', auth='public', website=True)
-    def portal_freight_shipment(self, shipment_id, access_token=None, **kw):
+    def portal_freight_shipment(self, shipment_id, access_token=None, message=None, **kw):
         try:
             shipment = self._document_check_access('freight.shipment', shipment_id, access_token)
         except (AccessError, MissingError):
             return request.redirect('/my')
+        invoices = shipment.invoice_ids.filtered(lambda m: m.state == 'posted')
         values = self._get_page_view_values(
-            shipment, access_token, {
-                'shipment': shipment,
-                'events': shipment._public_events(),
-                'invoices': shipment.invoice_ids.filtered(lambda m: m.state == 'posted'),
-                'state_labels': dict(SHIPMENT_STATES),
-                'page_name': 'freight_shipment',
-            },
+            shipment, access_token, AveenixFreight()._freight_values(
+                shipment=shipment,
+                events=shipment._public_events(),
+                invoices=invoices,
+                unpaid_invoices=invoices.filtered(lambda m: m._has_to_be_paid()),
+                state_labels=dict(SHIPMENT_STATES),
+                message=message,
+                page_name='freight_shipment',
+            ),
             'my_freight_shipments_history', False)
         return request.render('aveenix_freight.portal_freight_shipment', values)
+
+
+class FreightInvoicePortal(PortalAccount):
+    """A freight invoice (Pay now from a shipment, or the link in its email)
+    keeps the Freight header, as the shipment page does."""
+
+    def _invoice_get_page_view_values(self, invoice, access_token, **kwargs):
+        values = super()._invoice_get_page_view_values(invoice, access_token, **kwargs)
+        if invoice.freight_shipment_id:
+            values = AveenixFreight()._freight_values(**values)
+        return values

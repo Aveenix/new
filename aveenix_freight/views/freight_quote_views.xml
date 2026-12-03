@@ -108,6 +108,7 @@
                             <field name="origin_port_id" options="{'no_create': True}"/>
                             <field name="destination_address"/>
                             <field name="destination_port_id" options="{'no_create': True}"/>
+                            <field name="is_international"/>
                             <field name="incoterm_id" options="{'no_create': True}"/>
                             <field name="ready_date"/>
                         </group>
@@ -134,6 +135,8 @@
                                 <field name="quoted_amount"/>
                                 <field name="currency_id" options="{'no_create': True}"/>
                             </div>
+                            <field name="amount_tax"/>
+                            <field name="amount_total" class="fw-bold"/>
                             <field name="transit_days"/>
                             <field name="valid_until"/>
                         </group>

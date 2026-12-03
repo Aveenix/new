@@ -49,11 +49,15 @@ class TestFreightQuoteSend(HttpCase):
             self.quote.action_quote_send()
 
     def test_guest_accepts_from_the_link(self):
+        self.env['ir.config_parameter'].sudo().set_param('account_payment.enable_portal_payment', 'True')
         self._send()
         self.authenticate(None, None)
         res = self.url_open(self.quote.get_portal_url())
         self.assertEqual(res.status_code, 200)
         self.assertIn('Accept and book', res.text)
+        # My Account pages keep the Freight header, not the shop's.
+        self.assertIn('av-freight-nav', res.text)
+        self.assertNotIn('av-shop-nav', res.text)
 
         res = self.url_open('/my/freight/quotes/%s/accept' % self.quote.id, data={
             'csrf_token': http.Request.csrf_token(self),
@@ -62,9 +66,19 @@ class TestFreightQuoteSend(HttpCase):
         shipment = self.quote.shipment_ids
         self.assertEqual(self.quote.state, 'won')
         self.assertEqual(shipment.partner_id, self.quote.partner_id)
+        # Booked at once and invoiced, like a ride: the customer pays now or later.
+        self.assertEqual(shipment.state, 'booked')
+        self.assertEqual(shipment.invoice_ids.state, 'posted')
         # Redirected to the shipment, opened with its own token.
         self.assertEqual(res.status_code, 200)
         self.assertIn(shipment.tracking_number, res.text)
+        self.assertIn('Your shipment is booked', res.text)
+        self.assertIn('Pay now', res.text)
+        # Pay now opens the invoice, still under the Freight header.
+        invoice = self.url_open(shipment.invoice_ids.get_portal_url())
+        self.assertEqual(invoice.status_code, 200)
+        self.assertIn('av-freight-nav', invoice.text)
+        self.assertNotIn('av-shop-nav', invoice.text)
 
     def test_wrong_token_opens_nothing(self):
         self.authenticate(None, None)

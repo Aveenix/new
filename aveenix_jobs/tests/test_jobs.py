@@ -7,6 +7,12 @@ from odoo.tests import HttpCase, new_test_user, tagged
 PDF = ('cv.pdf', b'%PDF-1.4 Sam Seeker CV', 'application/pdf')
 
 
+def mobile_nav(html):
+    """The mobile bottom bar's markup."""
+    start = html.index('<nav class="av-mobile-nav">')
+    return html[start:html.index('</nav>', start)]
+
+
 @tagged('post_install', '-at_install')
 class TestJobs(HttpCase):
 
@@ -58,6 +64,16 @@ class TestJobs(HttpCase):
         if self.env['ir.module.module']._get('aveenix_freight').state == 'installed':
             self.assertLess(footer.index('>Aveenix Freight<'), footer.index('>Aveenix Jobs<'))
         self.assertNotIn('av-logo-jobs', self.url_open('/').text)
+        # The shop's welcome-discount bar stays on the shop.
+        icp = self.env['ir.config_parameter'].sudo()
+        icp.set_param('aveenix_website.welcome_discount_enabled', 'True')
+        icp.set_param('aveenix_website.welcome_discount_amount', '10')
+        self.assertIn('av-promo-bar', self.url_open('/').text)
+        self.assertNotIn('av-promo-bar', self.url_open('/jobs').text)
+        # Mobile bottom bar: the Jobs one, not the shop's.
+        self.assertIn('href="/jobs/search"', mobile_nav(res.text))
+        self.assertNotIn('href="/shop"', mobile_nav(res.text))
+        self.assertIn('href="/shop"', mobile_nav(self.url_open('/').text))
 
         def found(query):
             return 'Python Developer' in self.url_open('/jobs/search?' + query).text
@@ -187,7 +203,12 @@ class TestJobs(HttpCase):
 
     def test_profile(self):
         self.authenticate('jobs_seeker', 'jobs_seeker')
-        self.assertEqual(self.url_open('/my/jobs/profile').status_code, 200)
+        res = self.url_open('/my/jobs/profile')
+        self.assertEqual(res.status_code, 200)
+        # My Account pages keep the Jobs header, not the shop's.
+        self.assertIn('av-logo-jobs', res.text)
+        self.assertIn('av-jobs-nav', res.text)
+        self.assertNotIn('av-shop-nav', res.text)
         self._post('/my/jobs/profile', {
             'name': 'Sam Seeker', 'city': 'Hamilton', 'headline': 'Junior developer', 'skills': 'Python, SQL',
             'classification_ids': [str(self.it.id), str(self.trades.id)], 'expected_salary': '70,000',
@@ -227,7 +248,9 @@ class TestJobs(HttpCase):
         self.authenticate('jobs_seeker', 'jobs_seeker')
         self._post(save_url, {'redirect': '/jobs'})
         self.assertEqual(self.seeker.jobs_saved_job_ids, self.job)
-        self.assertIn('Python Developer', self.url_open('/my/jobs/saved').text)
+        page = self.url_open('/my/jobs/saved').text
+        self.assertIn('Python Developer', page)
+        self.assertIn('href="/my/jobs/saved" class="av-mobile-nav-item active"', mobile_nav(page))
         res = self._post(save_url, {'redirect': 'https://evil.example.com'})
         self.assertNotIn('evil', res.url)  # never sends the visitor off the site
         self.assertFalse(self.seeker.jobs_saved_job_ids)
