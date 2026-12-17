@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_freight_job_import_form" model="ir.ui.view">
+        <field name="name">freight.job.import.form</field>
+        <field name="model">freight.job.import</field>
+        <field name="arch" type="xml">
+            <form string="Import Container Jobs">
+                <p class="text-muted">
+                    One row per container job: each opens a container cycle with its job (the first
+                    leg, unless Legs is Single and Job Type names another). Customers, sites, ports and
+                    depots are found by name or code. If a row has a problem nothing is imported, and
+                    the rows to correct are listed.
+                </p>
+                <group>
+                    <field name="file" filename="filename"/>
+                    <field name="filename" invisible="1"/>
+                    <field name="confirm_bookings"/>
+                </group>
+                <footer>
+                    <button name="action_import" type="object" string="Import" class="btn-primary"/>
+                    <button name="action_download_template" type="object" string="Download Template" class="btn-secondary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_freight_job_import" model="ir.actions.act_window">
+        <field name="name">Import Container Jobs</field>
+        <field name="res_model">freight.job.import</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+</odoo>

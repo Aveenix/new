@@ -67,7 +67,10 @@
                     <button name="action_quote_send" type="object" string="Send by Email"
                             class="btn-primary" invisible="state != 'quoted'"/>
                     <button name="action_create_shipment" type="object" string="Book Shipment"
-                            class="btn-primary" invisible="state not in ('in_progress', 'quoted')"/>
+                            class="btn-primary" invisible="is_container_cartage or state not in ('in_progress', 'quoted')"/>
+                    <!-- Container cartage is booked container by container. -->
+                    <button name="action_new_container" type="object" string="New Container"
+                            class="btn-primary" invisible="not is_container_cartage or state not in ('in_progress', 'quoted', 'won')"/>
                     <button name="action_mark_lost" type="object" string="Mark Lost"
                             invisible="state in ('won', 'lost')"/>
                     <button name="action_reset" type="object" string="Reopen"
@@ -79,6 +82,13 @@
                         <button name="action_view_shipments" type="object" class="oe_stat_button"
                                 icon="fa-ship" invisible="not shipment_count">
                             <field name="shipment_count" widget="statinfo" string="Shipments"/>
+                        </button>
+                        <button name="action_view_containers" type="object" class="oe_stat_button" icon="fa-cube"
+                                invisible="not is_container_cartage or (not cycle_count and state != 'won')">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_value"><field name="cycle_count"/><span class="mx-1">/</span><field name="container_qty" readonly="1"/></span>
+                                <span class="o_stat_text">Containers</span>
+                            </div>
                         </button>
                     </div>
                     <div class="oe_title">
@@ -114,6 +124,7 @@
                         </group>
                         <group string="Cargo">
                             <field name="is_container_load" invisible="1"/>
+                            <field name="is_container_cartage" invisible="1"/>
                             <field name="road_cargo_type" invisible="1"/>
                             <field name="commodity"/>
                             <field name="container_type" invisible="not is_container_load"/>

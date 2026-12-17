@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Charges: the products container jobs are charged. -->
+    <record id="product_template_form_view_freight" model="ir.ui.view">
+        <field name="name">product.template.form.freight</field>
+        <field name="model">product.template</field>
+        <field name="inherit_id" ref="product.product_template_form_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//group[@name='group_general']" position="inside">
+                <field name="freight_charge_type" groups="aveenix_freight.group_freight_user"/>
+                <field name="freight_truck_movement" groups="aveenix_freight.group_freight_user"
+                       invisible="not freight_charge_type"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_freight_charge_product_list" model="ir.ui.view">
+        <field name="name">product.template.list.freight.charge</field>
+        <field name="model">product.template</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <list string="Charges">
+                <field name="name"/>
+                <field name="freight_charge_type"/>
+                <field name="freight_truck_movement"/>
+                <field name="list_price" string="Default Price"/>
+                <field name="taxes_id" widget="many2many_tags"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_freight_charge_product" model="ir.actions.act_window">
+        <field name="name">Charges</field>
+        <field name="res_model">product.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="view_id" ref="view_freight_charge_product_list"/>
+        <field name="domain">[('freight_charge_type', '!=', False)]</field>
+        <field name="context">{'default_type': 'service', 'default_sale_ok': False, 'default_purchase_ok': False,
+            'default_freight_charge_type': 'extra', 'default_freight_truck_movement': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a charge</p>
+            <p>What container jobs are charged: cartage, surcharges, booking fees and extras
+                such as a futile trip. Rate cards price them per customer.</p>
+        </field>
+    </record>
+
+    <!-- Booking fees of the depots and ports. -->
+    <record id="view_freight_port_fee_list" model="ir.ui.view">
+        <field name="name">freight.port.fee.list</field>
+        <field name="model">freight.port.fee</field>
+        <field name="arch" type="xml">
+            <list string="Booking Fees" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="port_id" options="{'no_create': True}"/>
+                <field name="name"/>
+                <field name="amount"/>
+                <field name="auto_apply"/>
+                <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_port_fee_search" model="ir.ui.view">
+        <field name="name">freight.port.fee.search</field>
+        <field name="model">freight.port.fee</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="port_id"/>
+                <field name="name"/>
+                <group>
+                    <filter name="group_port" string="Depot / Port" context="{'group_by': 'port_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_port_fee" model="ir.actions.act_window">
+        <field name="name">Booking Fees</field>
+        <field name="res_model">freight.port.fee</field>
+        <field name="view_mode">list</field>
+        <field name="context">{'search_default_group_port': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a booking fee</p>
+            <p>What a depot or port charges per container (its booking slot), passed on to the
+                customer on every container job there.</p>
+        </field>
+    </record>
+
+    <!-- FAF and congestion percentages, by date. -->
+    <record id="view_freight_surcharge_rate_list" model="ir.ui.view">
+        <field name="name">freight.surcharge.rate.list</field>
+        <field name="model">freight.surcharge.rate</field>
+        <field name="arch" type="xml">
+            <list string="FAF &amp; Congestion Rates" editable="top">
+                <field name="surcharge"/>
+                <field name="date_from"/>
+                <field name="rate"/>
+                <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_surcharge_rate_search" model="ir.ui.view">
+        <field name="name">freight.surcharge.rate.search</field>
+        <field name="model">freight.surcharge.rate</field>
+        <field name="arch" type="xml">
+            <search>
+                <filter name="faf" string="FAF" domain="[('surcharge', '=', 'faf')]"/>
+                <filter name="congestion" string="Congestion" domain="[('surcharge', '=', 'congestion')]"/>
+                <group>
+                    <filter name="group_surcharge" string="Surcharge" context="{'group_by': 'surcharge'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_surcharge_rate" model="ir.actions.act_window">
+        <field name="name">FAF &amp; Congestion Rates</field>
+        <field name="res_model">freight.surcharge.rate</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Add a rate</p>
+            <p>The FAF or congestion percentage from a date on. The monthly container invoice
+                charges the rate in force on its date, on the truck movements only.</p>
+        </field>
+    </record>
+</odoo>

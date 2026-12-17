@@ -6,15 +6,49 @@
 
     <menuitem id="menu_freight_quotes" name="Quote Requests" parent="menu_freight_root"
               action="action_freight_quote" sequence="10"/>
+    <menuitem id="menu_freight_containers" name="Containers" parent="menu_freight_root"
+              action="action_freight_container_cycle" sequence="15"/>
     <menuitem id="menu_freight_shipments" name="Shipments" parent="menu_freight_root"
               action="action_freight_shipment" sequence="20"/>
-    <menuitem id="menu_freight_invoices" name="Invoices" parent="menu_freight_root"
-              action="action_freight_invoices" sequence="30" groups="account.group_account_invoice"/>
+    <menuitem id="menu_freight_dispatch_root" name="Dispatch" parent="menu_freight_root" sequence="25"/>
+    <menuitem id="menu_freight_dispatch" name="Dispatch Board" parent="menu_freight_dispatch_root"
+              action="action_freight_dispatch" sequence="10"/>
+    <menuitem id="menu_freight_shift_board" name="Shift Board" parent="menu_freight_dispatch_root"
+              action="action_freight_shift_board" sequence="12"/>
+    <menuitem id="menu_freight_job_rejections" name="Rejected Jobs" parent="menu_freight_dispatch_root"
+              action="action_freight_job_rejections" sequence="15"/>
+    <menuitem id="menu_freight_cash_wallet" name="Cash Wallet" parent="menu_freight_dispatch_root"
+              action="action_freight_cash_wallet" sequence="18"/>
+    <menuitem id="menu_freight_drivers" name="Drivers" parent="menu_freight_dispatch_root"
+              action="action_freight_drivers" sequence="20"/>
+    <!-- Vehicles are Fleet's: managed by its users. -->
+    <menuitem id="menu_freight_vehicles" name="Trucks &amp; Trailers" parent="menu_freight_dispatch_root"
+              action="action_freight_vehicles" sequence="30" groups="fleet.fleet_group_user"/>
+    <menuitem id="menu_freight_invoicing" name="Invoicing" parent="menu_freight_root"
+              sequence="30" groups="account.group_account_invoice"/>
+    <menuitem id="menu_freight_invoices" name="Invoices" parent="menu_freight_invoicing"
+              action="action_freight_invoices" sequence="10"/>
+    <menuitem id="menu_freight_monthly_invoice" name="Invoice Container Jobs" parent="menu_freight_invoicing"
+              action="action_freight_monthly_invoice" sequence="20"/>
 
     <menuitem id="menu_freight_config" name="Configuration" parent="menu_freight_root"
               sequence="90" groups="group_freight_manager"/>
-    <menuitem id="menu_freight_ports" name="Ports &amp; Airports" parent="menu_freight_config"
-              action="action_freight_port" sequence="10"/>
+    <menuitem id="menu_freight_airports" name="Airports" parent="menu_freight_config"
+              action="action_freight_airport" sequence="10"/>
+    <menuitem id="menu_freight_seaports" name="Ocean Ports" parent="menu_freight_config"
+              action="action_freight_seaport" sequence="12"/>
+    <menuitem id="menu_freight_rail_ports" name="Rail Ports" parent="menu_freight_config"
+              action="action_freight_rail_port" sequence="14"/>
+    <menuitem id="menu_freight_depots" name="Container Depots" parent="menu_freight_config"
+              action="action_freight_depot" sequence="16"/>
     <menuitem id="menu_freight_road_services" name="Road Services" parent="menu_freight_config"
               action="action_freight_road_service" sequence="20"/>
+    <menuitem id="menu_freight_rate_cards" name="Rate Cards" parent="menu_freight_config"
+              action="action_freight_rate_card" sequence="30"/>
+    <menuitem id="menu_freight_charges" name="Charges" parent="menu_freight_config"
+              action="action_freight_charge_product" sequence="32"/>
+    <menuitem id="menu_freight_port_fees" name="Booking Fees" parent="menu_freight_config"
+              action="action_freight_port_fee" sequence="34"/>
+    <menuitem id="menu_freight_surcharge_rates" name="FAF &amp; Congestion Rates" parent="menu_freight_config"
+              action="action_freight_surcharge_rate" sequence="36"/>
 </odoo>

@@ -32,8 +32,11 @@
         <li t-if="object.valid_until">Valid until: <t t-out="format_date(object.valid_until) or ''">11/30/2026</t></li>
     </ul>
     <p style="margin: 0px; padding: 0px; font-size: 13px;">
-        Open the quote with the button below to accept it, or to decline it. Accepting books your
-        shipment and emails you the invoice: pay it straight away or any time until delivery, by card or PayPal.
+        Open the quote with the button below to accept it, or to decline it.
+        <t t-if="object.is_container_cartage">Accepting confirms our price: then you book each container,
+            with its container number, from My Account, and we invoice your container jobs monthly.</t>
+        <t t-else="">Accepting books your shipment and emails you the invoice: pay it straight away or any
+            time until delivery, by card or PayPal.</t>
         <br/><br/>
         Do not hesitate to contact us if you have any questions.
     </p>

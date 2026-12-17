@@ -8,6 +8,7 @@
                   decoration-success="state == 'delivered'">
                 <field name="name"/>
                 <field name="tracking_number"/>
+                <field name="container_number" optional="show"/>
                 <field name="partner_id"/>
                 <field name="mode"/>
                 <field name="road_service_id" optional="show"/>
@@ -17,6 +18,7 @@
                 <field name="eta" optional="show"/>
                 <field name="carrier" optional="hide"/>
                 <field name="user_id" widget="many2one_avatar_user" optional="show"/>
+                <field name="driver_id" widget="many2one_avatar" optional="hide"/>
                 <field name="amount" optional="hide"/>
                 <field name="currency_id" column_invisible="True"/>
                 <field name="payment_state" optional="show" widget="badge"
@@ -71,29 +73,42 @@
                     <button name="action_book" type="object" string="Confirm Booking" class="btn-primary"
                             invisible="state != 'draft'"/>
                     <button name="action_pick_up" type="object" string="Picked Up" class="btn-primary"
-                            invisible="state != 'booked'"/>
+                            invisible="cycle_id or state != 'booked'"/>
                     <button name="action_depart" type="object" string="Departed" class="btn-primary"
-                            invisible="state not in ('booked', 'picked_up')"/>
+                            invisible="cycle_id or state not in ('booked', 'picked_up')"/>
                     <button name="action_arrive" type="object" string="Arrived" class="btn-primary"
-                            invisible="state != 'in_transit'"/>
+                            invisible="cycle_id or state != 'in_transit'"/>
                     <button name="action_customs" type="object" string="In Customs"
-                            invisible="state != 'arrived'"/>
+                            invisible="cycle_id or state != 'arrived'"/>
                     <button name="action_out_for_delivery" type="object" string="Out for Delivery"
-                            class="btn-primary" invisible="state not in ('arrived', 'customs')"/>
+                            class="btn-primary" invisible="cycle_id or state not in ('arrived', 'customs')"/>
                     <button name="action_deliver" type="object" string="Delivered" class="btn-primary"
-                            invisible="state not in ('arrived', 'customs', 'out_for_delivery')"/>
+                            invisible="cycle_id or state not in ('arrived', 'customs', 'out_for_delivery')"/>
+                    <!-- A container job: In Transit, Arrived at Port (a full
+                         import waits there), Delivered. -->
+                    <button name="action_depart" type="object" string="In Transit" class="btn-primary"
+                            invisible="not cycle_id or state != 'booked'"/>
+                    <button name="action_arrive" type="object" string="Arrived at Port"
+                            invisible="container_leg != 'full_import' or state != 'in_transit'"/>
+                    <button name="action_deliver" type="object" string="Delivered" class="btn-primary"
+                            invisible="not cycle_id or state not in ('in_transit', 'arrived')"/>
+                    <!-- Container jobs go on the customer's monthly invoice. -->
                     <button name="action_create_invoice" type="object" string="Create Invoice"
                             groups="account.group_account_invoice"
-                            invisible="state in ('draft', 'cancelled') or payment_state != 'none'"
+                            invisible="cycle_id or state in ('draft', 'cancelled') or payment_state != 'none'"
                             confirm="Confirm the invoice for the freight charges and email it to the customer?"/>
                     <button name="action_add_extra_charge" type="object" string="Add Extra Charge"
-                            invisible="state in ('draft', 'cancelled') or payment_state == 'none'"/>
+                            invisible="cycle_id or state in ('draft', 'cancelled') or payment_state == 'none'"/>
                     <button name="action_cancel" type="object" string="Cancel"
                             invisible="state in ('delivered', 'cancelled')"
                             confirm="Cancel this shipment? The customer's tracker will show it as cancelled."/>
                     <button name="action_reset_draft" type="object" string="Reset to Draft"
                             invisible="state != 'cancelled'"/>
-                    <field name="state" widget="statusbar"
+                    <field name="state" widget="statusbar" invisible="cycle_id"
+                           statusbar_visible="draft,booked,in_transit,arrived,delivered"/>
+                    <field name="state" widget="statusbar" invisible="container_leg in (False, 'full_import')"
+                           statusbar_visible="draft,booked,in_transit,delivered"/>
+                    <field name="state" widget="statusbar" invisible="container_leg != 'full_import'"
                            statusbar_visible="draft,booked,in_transit,arrived,delivered"/>
                 </header>
                 <sheet>
@@ -111,10 +126,17 @@
                         <div class="text-muted">
                             Tracking <field name="tracking_number" class="fw-bold"/>
                         </div>
+                        <div class="text-muted" invisible="not cycle_id">
+                            Container <field name="container_number" class="fw-bold"/> ·
+                            <field name="container_leg"/>
+                        </div>
                     </div>
                     <group>
                         <group string="Customer">
                             <field name="partner_id"/>
+                            <field name="cycle_id" invisible="not cycle_id"/>
+                            <field name="customer_ref" invisible="not cycle_id"/>
+                            <field name="portal_requested_at" invisible="not portal_requested_at"/>
                             <field name="quote_id" invisible="not quote_id"/>
                             <field name="user_id" widget="many2one_avatar_user"/>
                             <field name="company_id" groups="base.group_multi_company"/>
@@ -122,7 +144,7 @@
                         <group string="Charges">
                             <label for="amount"/>
                             <div class="o_row">
-                                <field name="amount"/>
+                                <field name="amount" readonly="cycle_id"/>
                                 <field name="currency_id" options="{'no_create': True}"/>
                             </div>
                             <field name="amount_tax"/>
@@ -147,14 +169,106 @@
                             <field name="destination_port_id" options="{'no_create': True}"/>
                             <field name="is_international"/>
                         </group>
-                        <group string="Schedule">
+                        <group string="Schedule" invisible="cycle_id">
                             <field name="etd"/>
                             <field name="eta"/>
                             <field name="atd"/>
                             <field name="ata"/>
                         </group>
+                        <group string="Dispatch" name="dispatch" invisible="not cycle_id">
+                            <field name="driver_id" widget="many2one_avatar" options="{'no_create': True}"/>
+                            <field name="broadcast" invisible="driver_id or state != 'booked'"/>
+                            <field name="driver_assigned_at" invisible="not driver_id"/>
+                            <field name="driver_accepted_at" invisible="not driver_id" readonly="1"/>
+                            <field name="truck_id" options="{'no_create': True}"/>
+                            <field name="trailer_id" options="{'no_create': True}"/>
+                            <field name="actual_pickup_datetime"/>
+                            <field name="actual_delivery_datetime"/>
+                            <field name="cash_to_collect"/>
+                            <label for="cash_collected" invisible="not cash_to_collect and not cash_collected"/>
+                            <div class="o_row" invisible="not cash_to_collect and not cash_collected">
+                                <field name="cash_collected" readonly="cash_state == 'received'"/>
+                                <field name="cash_state" widget="badge" invisible="not cash_state"
+                                       decoration-warning="cash_state == 'with_driver'"
+                                       decoration-success="cash_state == 'received'"/>
+                            </div>
+                            <field name="cash_payment_id" invisible="not cash_payment_id"/>
+                        </group>
                     </group>
                     <notebook>
+                        <page string="Driver Instructions" name="container" invisible="not cycle_id">
+                            <group>
+                                <group string="Pickup">
+                                    <field name="pickup_datetime"/>
+                                    <field name="pickup_shift" readonly="1" invisible="not pickup_shift"/>
+                                    <label for="last_free_day"/>
+                                    <div class="o_row">
+                                        <field name="last_free_day"/>
+                                        <field name="deadline_state" widget="badge" invisible="not deadline_state"
+                                               decoration-danger="deadline_state == 'due'"
+                                               decoration-warning="deadline_state == 'warning'"/>
+                                    </div>
+                                    <field name="booking_number"/>
+                                    <field name="release_number"/>
+                                    <field name="entry_number"/>
+                                    <field name="express_pin"/>
+                                    <field name="random_number"/>
+                                    <field name="seal_number"/>
+                                </group>
+                                <group string="Delivery">
+                                    <field name="site_id"/>
+                                    <field name="site_gate_code"/>
+                                    <field name="truck_direction"/>
+                                    <field name="door_direction"/>
+                                    <field name="grid_location"/>
+                                </group>
+                            </group>
+                            <group>
+                                <field name="site_hs_instructions" placeholder="Health and safety rules on site"/>
+                                <field name="delivery_instructions"/>
+                            </group>
+                        </page>
+                        <page string="Charges" name="charges" invisible="not cycle_id">
+                            <div class="alert alert-warning" role="alert" invisible="not has_missing_rate">
+                                No rate fits this job. Add one to the rate card (or set the price by
+                                hand), then Update Charges.
+                            </div>
+                            <div class="d-flex align-items-baseline gap-3 mb-2">
+                                <span class="text-muted">Rate Card</span>
+                                <field name="rate_card_id" options="{'no_create': True}"/>
+                                <button name="action_update_charges" type="object" string="Update Charges"
+                                        icon="fa-refresh" class="btn-secondary"
+                                        invisible="state == 'cancelled'"/>
+                            </div>
+                            <field name="charge_line_ids">
+                                <list editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="is_auto" column_invisible="1"/>
+                                    <field name="charge_type" column_invisible="1"/>
+                                    <field name="product_id" readonly="is_auto" options="{'no_create': True}"/>
+                                    <field name="port_fee_id" optional="hide" readonly="is_auto"
+                                           invisible="charge_type != 'booking_fee'" options="{'no_create': True}"
+                                           domain="[('port_id', 'in', [parent.origin_port_id, parent.destination_port_id])]"/>
+                                    <field name="name"/>
+                                    <field name="quantity"/>
+                                    <field name="price_unit"/>
+                                    <field name="price_subtotal" sum="Total"/>
+                                    <field name="truck_movement" optional="show"/>
+                                    <field name="price_is_manual" optional="hide"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Rejected by Drivers" name="rejections" invisible="not rejection_ids">
+                            <field name="rejection_ids" readonly="1">
+                                <list>
+                                    <field name="create_date"/>
+                                    <field name="driver_id"/>
+                                    <field name="assigned_at"/>
+                                    <field name="reason"/>
+                                </list>
+                            </field>
+                        </page>
                         <page string="Tracking" name="tracking">
                             <field name="event_ids">
                                 <list editable="top">
@@ -166,7 +280,7 @@
                                 </list>
                             </field>
                         </page>
-                        <page string="Carriage" name="carriage">
+                        <page string="Carriage" name="carriage" invisible="cycle_id">
                             <group>
                                 <group>
                                     <field name="carrier"/>
@@ -185,6 +299,7 @@
                                 <group>
                                     <field name="commodity"/>
                                     <field name="packages"/>
+                                    <field name="container_type" invisible="not cycle_id"/>
                                     <field name="weight_kg"/>
                                     <field name="volume_cbm"/>
                                     <field name="max_item_weight_kg" invisible="road_cargo_type != 'heavy_lift'"/>
@@ -210,14 +325,41 @@
         <field name="model">freight.shipment</field>
         <field name="arch" type="xml">
             <search>
-                <field name="name" filter_domain="['|', '|', '|', ('name', 'ilike', self), ('tracking_number', 'ilike', self), ('bl_awb_number', 'ilike', self), ('container_numbers', 'ilike', self)]"
+                <field name="name" filter_domain="['|', '|', '|', '|', ('name', 'ilike', self), ('tracking_number', 'ilike', self), ('bl_awb_number', 'ilike', self), ('container_numbers', 'ilike', self), ('container_number', 'ilike', self)]"
                        string="Reference / Tracking / B/L / Container"/>
+                <field name="container_number"/>
+                <field name="customer_ref"/>
                 <field name="partner_id"/>
                 <field name="origin_port_id"/>
                 <field name="destination_port_id"/>
                 <field name="road_service_id"/>
+                <field name="driver_id"/>
+                <field name="truck_id"/>
                 <filter name="my" string="My Shipments" domain="[('user_id', '=', uid)]"/>
+                <filter name="container_jobs" string="Container Jobs" domain="[('cycle_id', '!=', False)]"/>
                 <separator/>
+                <filter name="unassigned" string="No Driver" domain="[('cycle_id', '!=', False), ('driver_id', '=', False)]"/>
+                <filter name="not_accepted" string="Not Accepted by Driver"
+                        domain="[('driver_id', '!=', False), ('driver_accepted_at', '=', False), ('state', '=', 'booked')]"/>
+                <filter name="offered" string="Offered to Drivers" domain="[('broadcast', '=', True)]"/>
+                <separator/>
+                <filter name="cash_to_collect" string="Cash to Collect" domain="[('cash_to_collect', '&gt;', 0)]"/>
+                <filter name="cash_with_driver" string="Cash With Driver" domain="[('cash_state', '=', 'with_driver')]"/>
+                <filter name="cash_received" string="Cash Received" domain="[('cash_state', '=', 'received')]"/>
+                <separator/>
+                <filter name="deadline_soon" string="Last Free Day Soon" domain="[('deadline_state', 'in', ('due', 'warning'))]"/>
+                <filter name="booking_requests" string="Booking Requests"
+                        domain="[('state', '=', 'draft'), ('portal_requested_at', '!=', False)]"/>
+                <separator/>
+                <filter name="pickup_today" string="Pickup Today"
+                        domain="[('pickup_datetime', '&gt;=', datetime.datetime.combine(context_today(), datetime.time(0, 0, 0)).to_utc().strftime('%Y-%m-%d %H:%M:%S')), ('pickup_datetime', '&lt;=', datetime.datetime.combine(context_today(), datetime.time(23, 59, 59)).to_utc().strftime('%Y-%m-%d %H:%M:%S'))]"/>
+                <filter name="filter_pickup" string="Pickup Date" date="pickup_datetime"/>
+                <separator/>
+                <filter name="day_shift" string="Day Shift" domain="[('pickup_shift', '=like', '% Day Shift')]"/>
+                <filter name="night_shift" string="Night Shift" domain="[('pickup_shift', '=like', '% Night Shift')]"/>
+                <separator/>
+                <!-- Dispatch: booked or on the road, still for a driver to do. -->
+                <filter name="to_do" string="To Do" domain="[('state', 'in', ('booked', 'in_transit', 'arrived'))]"/>
                 <filter name="active_shipments" string="Active"
                         domain="[('state', 'not in', ('delivered', 'cancelled'))]"/>
                 <filter name="in_transit" string="In Transit" domain="[('state', '=', 'in_transit')]"/>
@@ -231,6 +373,11 @@
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
                     <filter name="group_mode" string="Mode" context="{'group_by': 'mode'}"/>
                     <filter name="group_road_service" string="Road Service" context="{'group_by': 'road_service_id'}"/>
+                    <filter name="group_container_leg" string="Job Type" context="{'group_by': 'container_leg'}"/>
+                    <filter name="group_driver" string="Driver" context="{'group_by': 'driver_id'}"/>
+                    <filter name="group_truck" string="Truck" context="{'group_by': 'truck_id'}"/>
+                    <filter name="group_pickup_day" string="Pickup Day" context="{'group_by': 'pickup_datetime:day'}"/>
+                    <filter name="group_shift" string="Shift" context="{'group_by': 'pickup_shift'}"/>
                     <filter name="group_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
                     <filter name="group_payment_state" string="Payment Status" context="{'group_by': 'payment_state'}"/>
                 </group>
@@ -250,20 +397,22 @@
         </field>
     </record>
 
-    <!-- Freight > Invoices: the invoices billed from shipments. They are
-         made from a shipment (Create Invoice), so not here. -->
+    <!-- Freight > Invoicing > Invoices: the invoices billed from shipments
+         (Create Invoice) and the monthly container invoices (Invoice
+         Container Jobs), so none is created here. -->
     <record id="action_freight_invoices" model="ir.actions.act_window">
         <field name="name">Invoices</field>
         <field name="res_model">account.move</field>
         <field name="view_mode">list,form</field>
         <field name="view_id" ref="account.view_out_invoice_tree"/>
         <field name="search_view_id" ref="account.view_account_invoice_filter"/>
-        <field name="domain">[('freight_shipment_id', '!=', False)]</field>
+        <field name="domain">['|', ('freight_shipment_id', '!=', False), ('line_ids.freight_job_id', '!=', False)]</field>
         <field name="context">{'default_move_type': 'out_invoice', 'create': False}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No freight invoices yet</p>
             <p>Use Create Invoice on a shipment: the invoice is confirmed and emailed to the
-               customer, who pays it online from the link.</p>
+               customer, who pays it online from the link. Container jobs are billed together,
+               one invoice per customer, from Invoice Container Jobs.</p>
         </field>
     </record>
 </odoo>
