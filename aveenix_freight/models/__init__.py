@@ -2,7 +2,16 @@ from . import freight_charges
 from . import freight_port
 from . import freight_road_service
 from . import freight_quote
+from . import product_template
+from . import freight_rate_card
+from . import freight_surcharge_rate
+from . import freight_container
 from . import freight_shipment
+from . import freight_shipment_charge
+from . import freight_job_rejection
+from . import freight_job_details
 from . import account_move
 from . import res_company
+from . import res_partner
+from . import fleet_vehicle
 from . import res_config_settings

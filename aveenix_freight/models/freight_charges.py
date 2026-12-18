@@ -52,14 +52,15 @@ class FreightChargesMixin(models.AbstractModel):
             return self.env['account.fiscal.position']
         return self.company_id._freight_export_fiscal_position()
 
-    def _freight_taxes(self):
-        """The taxes on the charges, as the invoice line will carry them.
+    def _freight_taxes(self, product=None):
+        """The taxes on a charge (the "Freight Charges" product unless
+        another is given), as the invoice line will carry them.
         International without a fiscal position to zero-rate it: none, and
         the shipment refuses to invoice until one is set."""
         self.ensure_one()
         fiscal_position = self._freight_fiscal_position()
         if self.is_international and not fiscal_position:
             return self.env['account.tax']
-        product = self.env.ref('aveenix_freight.product_freight_charges')
+        product = product or self.env.ref('aveenix_freight.product_freight_charges')
         taxes = product.sudo().taxes_id._filter_taxes_by_company(self.company_id)
         return fiscal_position.map_tax(taxes)

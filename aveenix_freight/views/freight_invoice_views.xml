@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Cash Wallet > Receive Cash -->
+    <record id="view_freight_cash_receipt_form" model="ir.ui.view">
+        <field name="name">freight.cash.receipt.form</field>
+        <field name="model">freight.cash.receipt</field>
+        <field name="arch" type="xml">
+            <form string="Receive Cash">
+                <p class="text-muted">
+                    The cash handed in by the drivers: one customer payment per customer and driver,
+                    settling the jobs' confirmed invoices, else left for the coming monthly invoice.
+                </p>
+                <group>
+                    <group>
+                        <field name="journal_id" options="{'no_create': True}"/>
+                        <field name="date"/>
+                    </group>
+                    <group>
+                        <field name="amount"/>
+                        <field name="currency_id" invisible="1"/>
+                        <field name="company_id" invisible="1"/>
+                    </group>
+                </group>
+                <field name="job_ids" readonly="1">
+                    <list>
+                        <field name="driver_id"/>
+                        <field name="name"/>
+                        <field name="container_number"/>
+                        <field name="partner_id"/>
+                        <field name="cash_collected" sum="Total"/>
+                        <field name="currency_id" column_invisible="1"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_receive" type="object" string="Receive Cash" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- Freight > Invoicing > Invoice Container Jobs -->
+    <record id="view_freight_monthly_invoice_form" model="ir.ui.view">
+        <field name="name">freight.monthly.invoice.form</field>
+        <field name="model">freight.monthly.invoice</field>
+        <field name="arch" type="xml">
+            <form string="Invoice Container Jobs">
+                <p class="text-muted">
+                    One draft invoice per customer for the container jobs delivered in the period:
+                    each job's charges with its date, job and container, then FAF and congestion on
+                    the truck movements at the rates in force on the invoice date. Check and confirm
+                    them from Freight > Invoicing > Invoices.
+                </p>
+                <group>
+                    <group>
+                        <label for="date_from" string="Delivered"/>
+                        <div class="o_row">
+                            <field name="date_from"/> – <field name="date_to"/>
+                        </div>
+                        <field name="partner_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    </group>
+                    <group>
+                        <field name="invoice_date"/>
+                        <field name="company_id" invisible="1"/>
+                    </group>
+                </group>
+                <field name="job_ids" options="{'no_create': True}">
+                    <list>
+                        <field name="actual_delivery_datetime"/>
+                        <field name="name"/>
+                        <field name="container_number"/>
+                        <field name="container_leg"/>
+                        <field name="partner_id"/>
+                        <field name="customer_ref" optional="show"/>
+                        <field name="driver_id" widget="many2one_avatar" optional="hide"/>
+                        <field name="has_missing_rate" column_invisible="1"/>
+                        <field name="amount" sum="Total" decoration-danger="has_missing_rate"/>
+                        <field name="currency_id" column_invisible="1"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_create_invoices" type="object" string="Create Invoices" class="btn-primary"/>
+                    <button special="cancel" string="Cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_freight_monthly_invoice" model="ir.actions.act_window">
+        <field name="name">Invoice Container Jobs</field>
+        <field name="res_model">freight.monthly.invoice</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- A monthly container invoice: its jobs, FAF and congestion again
+         (after the invoice date changed), and the Job Details in Excel. -->
+    <record id="view_move_form_freight" model="ir.ui.view">
+        <field name="name">account.move.form.freight</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <field name="freight_job_ids" invisible="1"/>
+                <button name="action_freight_update_surcharges" type="object" string="Update FAF &amp; Congestion"
+                        invisible="state != 'draft' or not freight_job_ids"/>
+                <button name="action_freight_job_details" type="object" string="Job Details (Excel)"
+                        invisible="not freight_job_ids"/>
+            </xpath>
+            <div name="button_box" position="inside">
+                <button name="action_freight_view_jobs" type="object" class="oe_stat_button" icon="fa-truck"
+                        invisible="not freight_job_ids" groups="aveenix_freight.group_freight_user">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Container Jobs</span>
+                    </div>
+                </button>
+            </div>
+            <xpath expr="//field[@name='invoice_line_ids']/list/field[@name='name']" position="after">
+                <field name="freight_job_id" optional="hide" readonly="1" groups="aveenix_freight.group_freight_user"/>
+            </xpath>
+        </field>
+    </record>
+
+    <!-- The invoice PDF (and its portal view): the date, job and container
+         of each line a monthly container invoice bills, as v14's showed the
+         container. -->
+    <template id="report_invoice_document_freight" inherit_id="account.report_invoice_document">
+        <xpath expr="//t[@t-set='lines_to_report']" position="after">
+            <t t-set="display_freight_jobs" t-value="any(l.freight_job_id for l in o.invoice_line_ids)"/>
+            <t t-set="freight_column_class" t-value="'d-none d-md-table-cell' if report_type == 'html' else ''"/>
+        </xpath>
+        <xpath expr="//th[@name='th_description']" position="before">
+            <t t-if="display_freight_jobs">
+                <th name="th_freight_date" t-att-class="'text-start ' + freight_column_class"><span>Date</span></th>
+                <th name="th_freight_job" t-att-class="'text-start ' + freight_column_class"><span>Job</span></th>
+                <th name="th_freight_container" t-att-class="'text-start ' + freight_column_class"><span>Container #</span></th>
+            </t>
+        </xpath>
+        <xpath expr="//td[@name='account_invoice_line_name']" position="before">
+            <t t-if="display_freight_jobs">
+                <t t-set="freight_columns" t-value="line._freight_job_columns()"/>
+                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[0]"/>
+                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[1]"/>
+                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[2]"/>
+            </t>
+        </xpath>
+        <!-- A section or note row spans the three columns too. -->
+        <xpath expr="//tr/t[@t-set='line_colspan']" position="attributes">
+            <attribute name="t-value">3 + (1 if display_discount else 0) + (1 if display_taxes and not line.tax_ids else 0) + (3 if display_freight_jobs else 0)</attribute>
+        </xpath>
+    </template>
+</odoo>

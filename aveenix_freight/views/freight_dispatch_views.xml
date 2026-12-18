@@ -1,0 +1,359 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Trucks and trailers are Fleet vehicles: "Freight Use" says which, and
+         the vehicle's driver is who it goes out with by default. -->
+    <record id="fleet_vehicle_view_form_freight" model="ir.ui.view">
+        <field name="name">fleet.vehicle.form.freight</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
+        <field name="arch" type="xml">
+            <field name="driver_id" position="before">
+                <field name="freight_role"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_view_tree_freight" model="ir.ui.view">
+        <field name="name">fleet.vehicle.list.freight</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_tree"/>
+        <field name="arch" type="xml">
+            <field name="model_id" position="after">
+                <field name="freight_role" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="fleet_vehicle_view_search_freight" model="ir.ui.view">
+        <field name="name">fleet.vehicle.search.freight</field>
+        <field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_search"/>
+        <field name="arch" type="xml">
+            <filter name="trailer_hook" position="after">
+                <filter string="Trucks" name="freight_trucks" domain="[('freight_role', '=', 'truck')]"/>
+                <filter string="Trailers" name="freight_trailers" domain="[('freight_role', '=', 'trailer')]"/>
+            </filter>
+        </field>
+    </record>
+
+    <record id="action_freight_vehicles" model="ir.actions.act_window">
+        <field name="name">Trucks &amp; Trailers</field>
+        <field name="res_model">fleet.vehicle</field>
+        <field name="view_mode">list,kanban,form</field>
+        <field name="domain">[('freight_role', '!=', False)]</field>
+        <field name="context">{'default_freight_role': 'truck'}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No trucks or trailers yet</p>
+            <p>Add your trucks and trailers, each with its Freight Use and the driver who usually
+               takes it: dispatching that driver to a job picks them.</p>
+        </field>
+    </record>
+
+    <!-- Drivers: contacts flagged Freight Driver. -->
+    <record id="action_freight_drivers" model="ir.actions.act_window">
+        <field name="name">Drivers</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('freight_driver', '=', True)]</field>
+        <field name="context">{'default_freight_driver': True, 'default_is_company': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No drivers yet</p>
+            <p>Add the people who drive your container jobs. Give a driver portal access
+               (Action > Grant portal access) to show them their jobs and driver instructions
+               in My Account, where they mark them picked up and delivered.</p>
+        </field>
+    </record>
+
+    <!-- Dispatch board: the container jobs to do, a column per driver. Drag a
+         job onto a driver to dispatch it (their truck and trailer follow), or
+         onto None to take it off them. -->
+    <record id="view_freight_dispatch_kanban" model="ir.ui.view">
+        <field name="name">freight.shipment.dispatch.kanban</field>
+        <field name="model">freight.shipment</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="driver_id" class="o_kanban_small_column" default_order="pickup_datetime, id"
+                    group_create="0" group_delete="0" group_edit="0" quick_create="0">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between align-items-start gap-1">
+                            <field name="container_number" class="fw-bold"/>
+                            <field name="state" widget="badge"
+                                   decoration-info="state in ('draft', 'booked')"
+                                   decoration-warning="state in ('in_transit', 'arrived')"
+                                   decoration-success="state == 'delivered'"
+                                   decoration-danger="state == 'cancelled'"/>
+                        </div>
+                        <div class="small"><field name="container_leg"/> · <field name="name"/></div>
+                        <field name="partner_id" class="small"/>
+                        <div class="text-muted small">
+                            <field name="origin_address"/> → <field name="destination_address"/>
+                        </div>
+                        <div class="small" t-if="record.pickup_datetime.raw_value">
+                            <i class="fa fa-clock-o" title="Pickup"/> <field name="pickup_datetime"/>
+                        </div>
+                        <div class="small" t-if="record.cash_to_collect.raw_value">
+                            <i class="fa fa-money" title="Cash to collect"/> Collect <field name="cash_to_collect"/>
+                            <field name="currency_id" invisible="1"/>
+                        </div>
+                        <div class="small text-muted" t-if="record.truck_id.raw_value or record.trailer_id.raw_value">
+                            <i class="fa fa-truck" title="Truck / Trailer"/> <field name="truck_id"/>
+                            <t t-if="record.trailer_id.raw_value"> + <field name="trailer_id"/></t>
+                        </div>
+                        <!-- On the shift board, whose job it is; whether the driver accepted it. -->
+                        <div class="d-flex justify-content-between align-items-center gap-1">
+                            <span class="small text-truncate">
+                                <t t-if="record.driver_id.raw_value"><i class="fa fa-user" title="Driver"/> <field name="driver_id"/></t>
+                            </span>
+                            <span t-if="record.broadcast.raw_value" class="badge text-bg-info">Offered</span>
+                            <t t-elif="record.driver_id.raw_value and record.state.raw_value == 'booked'">
+                                <span t-if="record.driver_accepted_at.raw_value" class="badge text-bg-success">Accepted</span>
+                                <span t-else="" class="badge text-bg-light">Not accepted</span>
+                            </t>
+                            <field name="driver_accepted_at" invisible="1"/>
+                            <field name="broadcast" invisible="1"/>
+                        </div>
+                        <div class="small" t-if="record.last_free_day.raw_value"
+                             t-att-class="{'text-danger fw-bold': record.deadline_state.raw_value == 'due',
+                                           'text-warning fw-bold': record.deadline_state.raw_value == 'warning'}">
+                            Last free day <field name="last_free_day"/>
+                            <field name="deadline_state" invisible="1"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- Select jobs to dispatch them together (driver, truck, trailer) or to
+         enter when they were done; Action > Mark Delivered clears them. -->
+    <record id="view_freight_dispatch_list" model="ir.ui.view">
+        <field name="name">freight.shipment.dispatch.list</field>
+        <field name="model">freight.shipment</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <list string="Dispatch" multi_edit="1" default_order="pickup_datetime, id"
+                  decoration-muted="state == 'cancelled'" decoration-success="state == 'delivered'"
+                  decoration-danger="deadline_state == 'due'" decoration-warning="deadline_state == 'warning'">
+                <field name="deadline_state" column_invisible="1"/>
+                <field name="company_id" column_invisible="1"/>
+                <field name="pickup_datetime"/>
+                <field name="pickup_shift" optional="show" readonly="1"/>
+                <field name="name" readonly="1"/>
+                <field name="container_number" readonly="1"/>
+                <field name="container_leg" readonly="1"/>
+                <field name="partner_id" readonly="1"/>
+                <field name="origin_address" string="From" readonly="1"/>
+                <field name="destination_address" string="To" readonly="1"/>
+                <field name="last_free_day" optional="show"/>
+                <field name="driver_id" widget="many2one_avatar" options="{'no_create': True}"/>
+                <field name="driver_accepted_at" optional="hide" readonly="1"/>
+                <field name="broadcast" optional="hide" widget="boolean_toggle" readonly="driver_id or state != 'booked'"/>
+                <field name="truck_id" options="{'no_create': True}"/>
+                <field name="trailer_id" options="{'no_create': True}"/>
+                <field name="cash_to_collect" optional="hide"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="actual_pickup_datetime" optional="hide"/>
+                <field name="actual_delivery_datetime" optional="show"/>
+                <field name="state" widget="badge" readonly="1"
+                       decoration-info="state in ('draft', 'booked')"
+                       decoration-warning="state in ('in_transit', 'arrived')"
+                       decoration-success="state == 'delivered'"
+                       decoration-danger="state == 'cancelled'"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_dispatch_calendar" model="ir.ui.view">
+        <field name="name">freight.shipment.dispatch.calendar</field>
+        <field name="model">freight.shipment</field>
+        <field name="arch" type="xml">
+            <calendar string="Dispatch" date_start="pickup_datetime" color="driver_id" mode="week"
+                      quick_create="0" event_open_popup="true">
+                <field name="container_number"/>
+                <field name="container_leg"/>
+                <field name="partner_id"/>
+                <field name="driver_id" filters="1"/>
+                <field name="truck_id"/>
+                <field name="state"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="action_freight_dispatch" model="ir.actions.act_window">
+        <field name="name">Dispatch</field>
+        <field name="res_model">freight.shipment</field>
+        <field name="view_mode">kanban,list,calendar,form</field>
+        <field name="domain">[('cycle_id', '!=', False)]</field>
+        <field name="context">{'search_default_to_do': 1, 'freight_dispatch_board': 1, 'create': False}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_freight_dispatch_kanban')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_freight_dispatch_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('view_freight_dispatch_calendar')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No container jobs to dispatch</p>
+            <p>Book container jobs from Freight > Containers. Each one shows here under its
+               driver: drag it onto another driver to dispatch it there.</p>
+        </field>
+    </record>
+
+    <!-- Shift board (the v14 Picking Dashboard): the jobs to do by shift, day
+         06:00-18:00 and night 18:00-06:00, the shift on now and the next
+         ones shown even when empty. Drag a job onto another shift to move its
+         pickup; the list shows each shift by job type. A booked job not
+         picked up by the end of its shift moves to the next one by itself
+         (scheduled action "Freight: move jobs not picked up to the next shift"). -->
+    <record id="action_freight_shift_board" model="ir.actions.act_window">
+        <field name="name">Shift Board</field>
+        <field name="res_model">freight.shipment</field>
+        <field name="view_mode">kanban,list,calendar,form</field>
+        <field name="domain">[('cycle_id', '!=', False)]</field>
+        <!-- The numbers order the group-bys: shift, then job type. -->
+        <field name="context">{'search_default_to_do': 1, 'search_default_group_shift': 1,
+                               'search_default_group_container_leg': 2,
+                               'freight_dispatch_board': 1, 'create': False}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'kanban', 'view_id': ref('view_freight_dispatch_kanban')}),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_freight_dispatch_list')}),
+            (0, 0, {'view_mode': 'calendar', 'view_id': ref('view_freight_dispatch_calendar')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No container jobs to do</p>
+            <p>Booked container jobs show here in the shift of their pickup time: drag one onto
+               another shift to move it there.</p>
+        </field>
+    </record>
+
+    <!-- v14 Confirm Orders: draft container jobs (second legs, online
+         booking requests) confirmed together. -->
+    <record id="action_server_freight_confirm_bookings" model="ir.actions.server">
+        <field name="name">Confirm Booking</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[(4, ref('group_freight_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_confirm_bookings()</field>
+    </record>
+
+    <!-- v14 Job Details Report: the selected container jobs' charges, in Excel. -->
+    <record id="action_server_freight_job_details" model="ir.actions.server">
+        <field name="name">Job Details (Excel)</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_view_types">list</field>
+        <field name="group_ids" eval="[(4, ref('group_freight_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_job_details_xlsx()</field>
+    </record>
+
+    <!-- Offer to All Drivers (v14 broadcast): shown to every driver in My Jobs
+         > Offered, the first to take it is dispatched to it. -->
+    <record id="action_server_freight_offer_to_drivers" model="ir.actions.server">
+        <field name="name">Offer to All Drivers</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_view_types">list,kanban,form</field>
+        <field name="group_ids" eval="[(4, ref('group_freight_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_offer_to_drivers()</field>
+    </record>
+
+    <!-- Jobs drivers turned down from My Jobs (v14 Reject Pickings). -->
+    <record id="view_freight_job_rejection_list" model="ir.ui.view">
+        <field name="name">freight.job.rejection.list</field>
+        <field name="model">freight.job.rejection</field>
+        <field name="arch" type="xml">
+            <list string="Rejected Jobs" create="0" edit="0">
+                <field name="create_date"/>
+                <field name="driver_id" widget="many2one_avatar"/>
+                <field name="job_id"/>
+                <field name="container_number"/>
+                <field name="container_leg"/>
+                <field name="partner_id" optional="show"/>
+                <field name="assigned_at" optional="hide"/>
+                <field name="reason"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_job_rejection_search" model="ir.ui.view">
+        <field name="name">freight.job.rejection.search</field>
+        <field name="model">freight.job.rejection</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="driver_id"/>
+                <field name="job_id"/>
+                <field name="container_number"/>
+                <filter name="filter_create_date" string="Rejected At" date="create_date"/>
+                <group>
+                    <filter name="group_driver" string="Driver" context="{'group_by': 'driver_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_job_rejections" model="ir.actions.act_window">
+        <field name="name">Rejected Jobs</field>
+        <field name="res_model">freight.job.rejection</field>
+        <field name="view_mode">list</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No job rejected by a driver</p>
+            <p>A driver who cannot take a job dispatched to them rejects it from My Jobs, saying
+               why. The job goes back without a driver, and its agent gets a to-do to dispatch it again.</p>
+        </field>
+    </record>
+
+    <!-- Cash Wallet (v14): the cash each driver collected on deliveries and
+         holds until handing it in; Receive Cash makes the customer payments. -->
+    <record id="view_freight_cash_wallet_list" model="ir.ui.view">
+        <field name="name">freight.shipment.cash.wallet.list</field>
+        <field name="model">freight.shipment</field>
+        <field name="priority">30</field>
+        <field name="arch" type="xml">
+            <list string="Cash Wallet" create="0" edit="0" default_order="actual_delivery_datetime desc, id desc"
+                  decoration-warning="cash_state == 'with_driver'">
+                <header>
+                    <button name="action_receive_cash" type="object" string="Receive Cash"
+                            class="btn-primary" groups="account.group_account_invoice"/>
+                </header>
+                <field name="actual_delivery_datetime"/>
+                <field name="driver_id" widget="many2one_avatar"/>
+                <field name="name"/>
+                <field name="container_number"/>
+                <field name="partner_id"/>
+                <field name="cash_to_collect" optional="show" sum="Asked"/>
+                <field name="cash_collected" sum="Collected"/>
+                <field name="currency_id" column_invisible="1"/>
+                <field name="cash_state" widget="badge"
+                       decoration-warning="cash_state == 'with_driver'" decoration-success="cash_state == 'received'"/>
+                <field name="cash_payment_id" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_freight_cash_wallet" model="ir.actions.act_window">
+        <field name="name">Cash Wallet</field>
+        <field name="res_model">freight.shipment</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('cycle_id', '!=', False), ('cash_state', '!=', False)]</field>
+        <field name="context">{'search_default_cash_with_driver': 1, 'search_default_group_driver': 1, 'create': False}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_freight_cash_wallet_list')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No cash with the drivers</p>
+            <p>Set the Cash to Collect on a container job: its driver sees it in My Jobs and enters
+               the cash collected on delivery. It shows here until handed in: select the jobs and
+               Receive Cash to make the customer payments.</p>
+        </field>
+    </record>
+
+    <record id="action_server_freight_mark_delivered" model="ir.actions.server">
+        <field name="name">Mark Delivered</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_view_types">list,kanban</field>
+        <field name="group_ids" eval="[(4, ref('group_freight_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_mark_delivered()</field>
+    </record>
+</odoo>

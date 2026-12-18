@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_freight_container_cycle_list" model="ir.ui.view">
+        <field name="name">freight.container.cycle.list</field>
+        <field name="model">freight.container.cycle</field>
+        <field name="arch" type="xml">
+            <list string="Containers" decoration-muted="state == 'cancelled'">
+                <header>
+                    <button name="%(action_freight_job_import)d" type="action" string="Import from Excel"
+                            display="always"/>
+                </header>
+                <field name="name"/>
+                <field name="cycle_type"/>
+                <field name="legs" optional="show"/>
+                <field name="partner_id"/>
+                <field name="customer_ref" optional="show"/>
+                <field name="container_type" optional="hide"/>
+                <field name="site_id" optional="show"/>
+                <field name="dehire_date" optional="hide"/>
+                <field name="user_id" widget="many2one_avatar_user" optional="hide"/>
+                <field name="status" widget="badge"
+                       decoration-info="status in ('draft', 'booked')"
+                       decoration-warning="status in ('in_transit', 'at_port', 'packing', 'devanning')"
+                       decoration-success="status in ('delivered', 'fcl_ready', 'mty_ready', 'dehired')"
+                       decoration-danger="status == 'cancelled'"/>
+                <field name="state" optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_container_cycle_kanban" model="ir.ui.view">
+        <field name="name">freight.container.cycle.kanban</field>
+        <field name="model">freight.container.cycle</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="status" class="o_kanban_small_column" quick_create="false">
+                <templates>
+                    <t t-name="card">
+                        <div class="d-flex justify-content-between">
+                            <field name="name" class="fw-bold"/>
+                            <field name="cycle_type" class="text-muted small"/>
+                        </div>
+                        <field name="partner_id"/>
+                        <div class="text-muted small">
+                            <i class="fa fa-map-marker" title="Location"/> <field name="container_location"/>
+                        </div>
+                        <div class="d-flex justify-content-between mt-1">
+                            <field name="customer_ref" class="small"/>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_freight_container_cycle_form" model="ir.ui.view">
+        <field name="name">freight.container.cycle.form</field>
+        <field name="model">freight.container.cycle</field>
+        <field name="arch" type="xml">
+            <form string="Container">
+                <header>
+                    <!-- Each job is booked on its own; the second is also drafted
+                         by itself when the first is delivered. -->
+                    <button name="action_create_first_job" type="object" string="Create Empty Delivery Job"
+                            class="btn-primary" invisible="not can_create_first or cycle_type != 'export'"/>
+                    <button name="action_create_first_job" type="object" string="Create Full Import Job"
+                            class="btn-primary" invisible="not can_create_first or cycle_type != 'import'"/>
+                    <button name="action_create_second_job" type="object" string="Create Full Export Job"
+                            invisible="not can_create_second or cycle_type != 'export'"/>
+                    <button name="action_create_second_job" type="object" string="Create Empty Return Job"
+                            invisible="not can_create_second or cycle_type != 'import'"/>
+                    <button name="action_packing" type="object" string="Packing"
+                            invisible="not at_site_between_legs or cycle_type != 'export' or site_state"/>
+                    <button name="action_fcl_ready" type="object" string="FCL Ready" class="btn-primary"
+                            invisible="not at_site_between_legs or cycle_type != 'export' or site_state == 'fcl_ready'"/>
+                    <button name="action_devanning" type="object" string="Devanning"
+                            invisible="not at_site_between_legs or cycle_type != 'import' or site_state"/>
+                    <button name="action_mty_ready" type="object" string="MTY Ready" class="btn-primary"
+                            invisible="not at_site_between_legs or cycle_type != 'import' or site_state == 'mty_ready'"/>
+                    <button name="action_cancel" type="object" string="Cancel Cycle" invisible="state != 'open'"
+                            confirm="Cancel this cycle and its jobs that are not delivered yet?"/>
+                    <field name="status" widget="statusbar" invisible="cycle_type != 'export'"
+                           statusbar_visible="draft,booked,in_transit,delivered,packing,fcl_ready"/>
+                    <field name="status" widget="statusbar" invisible="cycle_type != 'import'"
+                           statusbar_visible="draft,booked,in_transit,at_port,delivered,devanning,mty_ready,dehired"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_jobs" type="object" class="oe_stat_button" icon="fa-truck"
+                                invisible="not job_count">
+                            <field name="job_count" widget="statinfo" string="Jobs"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Completed" bg_color="text-bg-success" invisible="state != 'done'"/>
+                    <widget name="web_ribbon" title="Cancelled" bg_color="text-bg-danger" invisible="state != 'cancelled'"/>
+                    <field name="state" invisible="1"/>
+                    <field name="can_create_first" invisible="1"/>
+                    <field name="can_create_second" invisible="1"/>
+                    <field name="at_site_between_legs" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. CMAU9915369" readonly="state != 'open'"/></h1>
+                    </div>
+                    <group>
+                        <group string="Cycle">
+                            <field name="cycle_type" widget="radio" options="{'horizontal': true}" readonly="job_count"/>
+                            <field name="legs" widget="radio" options="{'horizontal': true}" readonly="state != 'open'"/>
+                            <field name="partner_id" readonly="state != 'open'"/>
+                            <field name="customer_ref"/>
+                            <field name="container_type"/>
+                            <field name="quote_id" options="{'no_create': True}" invisible="not quote_id and state != 'open'"/>
+                            <field name="dehire_date" invisible="cycle_type != 'import'"/>
+                            <field name="user_id" widget="many2one_avatar_user"/>
+                            <field name="company_id" groups="base.group_multi_company"/>
+                        </group>
+                        <group string="Route">
+                            <field name="depot_id" options="{'no_create': True}"/>
+                            <field name="site_id" context="{'default_parent_id': partner_id, 'default_type': 'delivery'}"/>
+                            <field name="port_id" options="{'no_create': True}"/>
+                            <field name="container_location"/>
+                            <field name="site_state" invisible="not site_state"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Jobs" name="jobs">
+                            <field name="shipment_ids" readonly="1">
+                                <list decoration-muted="state == 'cancelled'" decoration-success="state == 'delivered'">
+                                    <field name="name"/>
+                                    <field name="container_leg"/>
+                                    <field name="origin_address" string="From"/>
+                                    <field name="destination_address" string="To"/>
+                                    <field name="pickup_datetime"/>
+                                    <field name="driver_id" widget="many2one_avatar" optional="show"/>
+                                    <field name="customer_ref" optional="hide"/>
+                                    <field name="amount" sum="Total"/>
+                                    <field name="currency_id" column_invisible="1"/>
+                                    <field name="state" widget="badge"
+                                           decoration-info="state in ('draft', 'booked')"
+                                           decoration-warning="state in ('in_transit', 'arrived')"
+                                           decoration-success="state == 'delivered'"
+                                           decoration-danger="state == 'cancelled'"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_freight_container_cycle_search" model="ir.ui.view">
+        <field name="name">freight.container.cycle.search</field>
+        <field name="model">freight.container.cycle</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name" string="Container / Customer Ref."
+                       filter_domain="['|', ('name', 'ilike', self), ('customer_ref', 'ilike', self)]"/>
+                <field name="partner_id"/>
+                <field name="site_id"/>
+                <filter name="open" string="Open" domain="[('state', '=', 'open')]"/>
+                <filter name="done" string="Completed" domain="[('state', '=', 'done')]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <separator/>
+                <filter name="export" string="Export" domain="[('cycle_type', '=', 'export')]"/>
+                <filter name="import" string="Import" domain="[('cycle_type', '=', 'import')]"/>
+                <separator/>
+                <filter name="my" string="My Containers" domain="[('user_id', '=', uid)]"/>
+                <group>
+                    <filter name="group_status" string="Container Status" context="{'group_by': 'status'}"/>
+                    <filter name="group_type" string="Cycle" context="{'group_by': 'cycle_type'}"/>
+                    <filter name="group_partner" string="Customer" context="{'group_by': 'partner_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_container_cycle" model="ir.actions.act_window">
+        <field name="name">Containers</field>
+        <field name="res_model">freight.container.cycle</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="context">{'search_default_open': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No containers yet</p>
+            <p>Start a cycle with the container number: export (empty from the depot to the
+               customer, full to the port) or import (full from the port to the customer, empty
+               back to the depot). Each movement is a job of its own.</p>
+        </field>
+    </record>
+</odoo>

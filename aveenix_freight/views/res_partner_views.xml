@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- A freight customer's rate card; and as a customer site, what drivers
+         must know there, the default of every container job there. -->
+    <record id="view_partner_form_freight_site" model="ir.ui.view">
+        <field name="name">res.partner.form.freight.site</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='internal_notes']" position="before">
+                <page string="Freight" name="freight_site" groups="aveenix_freight.group_freight_user">
+                    <group>
+                        <group string="As a Customer">
+                            <field name="freight_rate_card_id" options="{'no_create': True}"/>
+                        </group>
+                        <group string="As a Site">
+                            <field name="freight_gate_code"/>
+                        </group>
+                        <group string="As a Driver">
+                            <field name="freight_driver"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="freight_hs_instructions" placeholder="Health and safety rules drivers follow on this site"/>
+                    </group>
+                </page>
+            </xpath>
+            <!-- A site is mostly added from its company's Contacts tab, in this pop-up. -->
+            <xpath expr="//field[@name='child_ids']/form//group[@name='other_info']" position="inside">
+                <group groups="aveenix_freight.group_freight_user">
+                    <field name="freight_gate_code"/>
+                    <field name="freight_hs_instructions" placeholder="Health and safety rules drivers follow on this site"/>
+                </group>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The v14 Picking Dashboard moved jobs not done by 06:00 / 18:00 into the
+         next shift. Run often: only jobs whose shift has ended move, once. -->
+    <record id="ir_cron_freight_move_lapsed_jobs" model="ir.cron">
+        <field name="name">Freight: move jobs not picked up to the next shift</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_move_lapsed_jobs()</field>
+        <field name="interval_number">15</field>
+        <field name="interval_type">minutes</field>
+    </record>
+</odoo>

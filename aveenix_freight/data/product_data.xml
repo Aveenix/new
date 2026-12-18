@@ -10,4 +10,106 @@
             <field name="list_price">0</field>
         </record>
     </data>
+
+    <!-- What container jobs are charged (Freight > Configuration > Charges),
+         priced by the customers' rate cards. The prices here are the fallback
+         when a rate card has none. -->
+    <data noupdate="1">
+        <record id="product_freight_cartage" model="product.product">
+            <field name="name">Container Cartage</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">cartage</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_overweight" model="product.product">
+            <field name="name">Overweight Charge</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">surcharge</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_single_leg" model="product.product">
+            <field name="name">Single Leg Charge</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">single_leg</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_booking_fee" model="product.product">
+            <field name="name">Booking Fee</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">booking_fee</field>
+        </record>
+        <record id="product_freight_futile_trip" model="product.product">
+            <field name="name">Futile Trip</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">extra</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_waiting_time" model="product.product">
+            <field name="name">Waiting Time (per hour)</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">extra</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_onsite_move" model="product.product">
+            <field name="name">Onsite Move</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">extra</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_extra_swing" model="product.product">
+            <field name="name">Extra Swing</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">extra</field>
+            <field name="freight_truck_movement" eval="True"/>
+        </record>
+        <record id="product_freight_storage" model="product.product">
+            <field name="name">Storage (per day)</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">extra</field>
+        </record>
+        <!-- Charged on the monthly invoice, on its truck movements. -->
+        <record id="product_freight_faf" model="product.product">
+            <field name="name">FAF (Fuel Adjustment Factor)</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">faf</field>
+        </record>
+        <record id="product_freight_congestion" model="product.product">
+            <field name="name">Congestion Charge</field>
+            <field name="type">service</field>
+            <field name="sale_ok" eval="False"/>
+            <field name="purchase_ok" eval="False"/>
+            <field name="list_price">0</field>
+            <field name="freight_charge_type">congestion</field>
+        </record>
+    </data>
 </odoo>
