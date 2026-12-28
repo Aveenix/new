@@ -102,7 +102,7 @@
          global aveenix_layout inheritance (see layout.xml).
          ========================================================= -->
     <template id="homepage" name="Aveenix Homepage">
-        <t t-set="categories" t-value="request.env['product.public.category'].sudo().search([('has_published_products','=',True)] if request.env.user._is_public() else [], limit=7)"/>
+        <t t-set="categories" t-value="request.env['product.public.category'].sudo().search([('has_published_products','=',True)] if not request.env.user._is_internal() else [], limit=7)"/>
         <t t-call="website.layout">
             <t t-set="pageName" t-value="'homepage'"/>
 

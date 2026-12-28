@@ -403,7 +403,7 @@
                         <i class="fa fa-chevron-down ms-2" style="font-size: 10px;"/>
                     </div>
                     <div class="av-cat-dropdown" id="av-cat-dropdown">
-                        <t t-set="av_all_cats" t-value="request.env['product.public.category'].sudo().search([('parent_id','=',False), ('has_published_products','=',True)] if request.env.user._is_public() else [('parent_id','=',False)], limit=12)"/>
+                        <t t-set="av_all_cats" t-value="request.env['product.public.category'].sudo().search([('parent_id','=',False), ('has_published_products','=',True)] if not request.env.user._is_internal() else [('parent_id','=',False)], limit=12)"/>
                         <ul class="av-cat-dropdown-list">
                             <t t-foreach="av_all_cats" t-as="c">
                                 <li>

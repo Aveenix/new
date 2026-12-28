@@ -5,6 +5,16 @@ from .res_partner import valid_color
 _DEFAULT_COLOR = '#212529'
 
 
+def document_color(record, primary_color):
+    """The colour of a document: its customer's own colour theme, else the
+    given primary colour (a vendor's document always takes the latter)."""
+    partner = record.partner_id if record and 'partner_id' in record._fields and len(record) == 1 else None
+    if record and record._name == 'account.move' and record.is_purchase_document(include_receipts=True):
+        partner = None
+    customer_color = partner.sudo()._aveenix_theme_color() if partner else False
+    return customer_color or valid_color(primary_color) or _DEFAULT_COLOR
+
+
 class ResCompany(models.Model):
     _inherit = 'res.company'
 
@@ -23,11 +33,7 @@ class ResCompany(models.Model):
         """The colour of a document of this company: its customer's own
         colour theme, else the company's primary colour."""
         self.ensure_one()
-        partner = record.partner_id if record and 'partner_id' in record._fields and len(record) == 1 else None
-        if record and record._name == 'account.move' and record.is_purchase_document(include_receipts=True):
-            partner = None  # a vendor's document: the company's colour
-        customer_color = partner.sudo()._aveenix_theme_color() if partner else False
-        return customer_color or valid_color(self.primary_color) or _DEFAULT_COLOR
+        return document_color(record, self.primary_color)
 
     def _aveenix_bank_account(self):
         """The account customers pay into: the company's first bank account."""
