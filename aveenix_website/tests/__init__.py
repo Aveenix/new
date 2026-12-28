@@ -1,1 +1,2 @@
 from . import test_theme_color
+from . import test_product_rating

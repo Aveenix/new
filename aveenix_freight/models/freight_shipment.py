@@ -573,7 +573,7 @@ class FreightShipment(models.Model):
         """Shifts are kept in the company's timezone (else the user's)."""
         return pytz.timezone((self.company_id[:1] or self.env.company)._get_company_tz())
 
-    @api.depends('pickup_datetime', 'company_id.tz')
+    @api.depends('pickup_datetime', 'company_id.partner_id.tz')
     def _compute_pickup_shift(self):
         for job in self:
             if job.pickup_datetime:
