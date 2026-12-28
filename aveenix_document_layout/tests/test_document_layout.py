@@ -99,3 +99,19 @@ class TestDocumentLayout(AccountTestInvoicingCommon):
             self.assertIn('Aveenix Freight Ltd', body, layout)
             self.assertIn('Company Number: 9433399', body, layout)
             self.assertIn('Level 1/320 Ti Rakau Drive', body, layout)
+
+    def test_layout_wizard_preview(self):
+        """Settings > Configure Document Layout: the preview renders the
+        Aveenix layout with the wizard in place of the company, in the colour
+        being picked."""
+        self.company.external_report_layout_id = self.env.ref('aveenix_document_layout.external_layout_aveenix')
+        wizard = self.env['base.document.layout'].create({
+            'company_id': self.company.id,
+            'report_layout_id': self.env.ref('aveenix_document_layout.report_layout_aveenix').id,
+        })
+        wizard.primary_color = '#E91E63'
+        preview = str(wizard.preview)
+        self.assertIn('o_report_layout_aveenix', preview)
+        self.assertIn('#E91E63', preview)
+        self.assertIn('Thank you for trusting Aveenix Freight Ltd.', preview)
+        self.assertIn('Company Number: 9433399', preview)

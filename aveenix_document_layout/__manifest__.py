@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Document Layout',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'category': 'Hidden',
     'summary': 'One PDF and email layout for every Aveenix company: its own logo, '
                'address, bank and colours',
