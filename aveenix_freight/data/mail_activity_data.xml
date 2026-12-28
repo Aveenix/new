@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+        <!-- The monthly container invoices the system drafts on the 1st: the
+             salesperson checks one, then Confirm & Send (done on confirming). -->
+        <record id="mail_activity_type_freight_invoice_check" model="mail.activity.type">
+            <field name="name">Check Monthly Invoice</field>
+            <field name="summary">Check and send the monthly container invoice</field>
+            <field name="icon">fa-file-text-o</field>
+            <field name="res_model">account.move</field>
+        </record>
+        <!-- A container job a customer booked online, waiting for the agent
+             to accept (book) or reject it (done on either). -->
+        <record id="mail_activity_type_freight_booking" model="mail.activity.type">
+            <field name="name">Online Booking</field>
+            <field name="summary">Accept or reject the online booking</field>
+            <field name="icon">fa-truck</field>
+            <field name="res_model">freight.shipment</field>
+        </record>
+    </data>
+</odoo>

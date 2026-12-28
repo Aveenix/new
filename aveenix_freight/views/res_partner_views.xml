@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- A freight customer's rate card; and as a customer site, what drivers
-         must know there, the default of every container job there. -->
+    <!-- A freight customer's vendor; as a customer site, what drivers must
+         know there, the default of every container job there; and whether
+         the contact is a vendor or a driver. -->
     <record id="view_partner_form_freight_site" model="ir.ui.view">
         <field name="name">res.partner.form.freight.site</field>
         <field name="model">res.partner</field>
@@ -11,12 +12,15 @@
                 <page string="Freight" name="freight_site" groups="aveenix_freight.group_freight_user">
                     <group>
                         <group string="As a Customer">
-                            <field name="freight_rate_card_id" options="{'no_create': True}"/>
+                            <field name="freight_vendor_id" options="{'no_create': True}"/>
+                            <field name="freight_check_bookings"/>
                         </group>
                         <group string="As a Site">
+                            <field name="freight_zone_id" options="{'no_create': True}"/>
                             <field name="freight_gate_code"/>
                         </group>
-                        <group string="As a Driver">
+                        <group string="As a Vendor or Driver">
+                            <field name="freight_vendor"/>
                             <field name="freight_driver"/>
                         </group>
                     </group>
@@ -28,6 +32,7 @@
             <!-- A site is mostly added from its company's Contacts tab, in this pop-up. -->
             <xpath expr="//field[@name='child_ids']/form//group[@name='other_info']" position="inside">
                 <group groups="aveenix_freight.group_freight_user">
+                    <field name="freight_zone_id" options="{'no_create': True}"/>
                     <field name="freight_gate_code"/>
                     <field name="freight_hs_instructions" placeholder="Health and safety rules drivers follow on this site"/>
                 </group>

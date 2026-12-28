@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Charges: the products container jobs are charged. -->
+    <!-- Charges: the products container jobs are charged, each a row of the
+         rate card template with the jobs it applies to. -->
     <record id="product_template_form_view_freight" model="ir.ui.view">
         <field name="name">product.template.form.freight</field>
         <field name="model">product.template</field>
@@ -8,8 +9,38 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='group_general']" position="inside">
                 <field name="freight_charge_type" groups="aveenix_freight.group_freight_user"/>
-                <field name="freight_truck_movement" groups="aveenix_freight.group_freight_user"
-                       invisible="not freight_charge_type"/>
+            </xpath>
+            <xpath expr="//page[@name='general_information']" position="after">
+                <page string="Freight Charge" name="freight_charge" groups="aveenix_freight.group_freight_user"
+                      invisible="freight_charge_type not in ('cartage', 'surcharge', 'booking_fee', 'extra')">
+                    <group>
+                        <group string="Charged">
+                            <field name="freight_basis"/>
+                            <field name="freight_faf"/>
+                            <field name="freight_congestion"/>
+                            <field name="freight_auto"
+                                   invisible="freight_charge_type not in ('surcharge', 'booking_fee')"/>
+                        </group>
+                        <group string="Applies To" invisible="freight_charge_type == 'extra'">
+                            <field name="freight_load"/>
+                            <field name="freight_move_type"/>
+                            <field name="freight_port_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <field name="freight_zone_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                            <label for="freight_min_weight_kg" string="Weight (kg)"/>
+                            <div class="o_row">
+                                <span>over</span> <field name="freight_min_weight_kg" class="oe_inline"/>
+                                <span>up to</span> <field name="freight_max_weight_kg" class="oe_inline"/>
+                            </div>
+                            <field name="freight_dangerous_goods"/>
+                        </group>
+                    </group>
+                    <p class="text-muted" invisible="freight_charge_type == 'extra'">
+                        A condition left empty fits every job. A job takes the cartage row of its rate
+                        card that fits it most closely (a depot / port first, then a zone, a weight band,
+                        2 or 1 way, empty or full), and every surcharge and booking fee that fits it and
+                        is added automatically.
+                    </p>
+                </page>
             </xpath>
         </field>
     </record>
@@ -22,10 +53,45 @@
             <list string="Charges">
                 <field name="name"/>
                 <field name="freight_charge_type"/>
-                <field name="freight_truck_movement"/>
-                <field name="list_price" string="Default Price"/>
-                <field name="taxes_id" widget="many2many_tags"/>
+                <field name="freight_faf"/>
+                <field name="freight_congestion"/>
+                <field name="freight_auto" optional="show"/>
+                <field name="freight_load" optional="show"/>
+                <field name="freight_move_type" optional="show"/>
+                <field name="freight_port_ids" widget="many2many_tags" optional="show"/>
+                <field name="freight_zone_ids" widget="many2many_tags" optional="show"/>
+                <field name="freight_min_weight_kg" optional="hide"/>
+                <field name="freight_max_weight_kg" optional="hide"/>
+                <field name="freight_dangerous_goods" optional="hide"/>
+                <field name="freight_basis" optional="hide"/>
+                <field name="list_price" string="Default Price" optional="hide"/>
+                <field name="taxes_id" widget="many2many_tags" optional="hide"/>
             </list>
+        </field>
+    </record>
+
+    <record id="view_freight_charge_product_search" model="ir.ui.view">
+        <field name="name">product.template.search.freight.charge</field>
+        <field name="model">product.template</field>
+        <field name="priority">100</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="freight_port_ids" string="Depot / Port"/>
+                <field name="freight_zone_ids" string="Zone"/>
+                <filter name="cartage" string="Cartage" domain="[('freight_charge_type', '=', 'cartage')]"/>
+                <filter name="surcharge" string="Surcharges" domain="[('freight_charge_type', '=', 'surcharge')]"/>
+                <filter name="booking_fee" string="Booking Fees" domain="[('freight_charge_type', '=', 'booking_fee')]"/>
+                <filter name="extra" string="Extras" domain="[('freight_charge_type', '=', 'extra')]"/>
+                <separator/>
+                <filter name="by_hand" string="Added by Hand"
+                        domain="[('freight_charge_type', 'in', ('surcharge', 'booking_fee')), ('freight_auto', '=', False)]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <group>
+                    <filter name="group_type" string="Type" context="{'group_by': 'freight_charge_type'}"/>
+                </group>
+            </search>
         </field>
     </record>
 
@@ -34,56 +100,14 @@
         <field name="res_model">product.template</field>
         <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_freight_charge_product_list"/>
+        <field name="search_view_id" ref="view_freight_charge_product_search"/>
         <field name="domain">[('freight_charge_type', '!=', False)]</field>
         <field name="context">{'default_type': 'service', 'default_sale_ok': False, 'default_purchase_ok': False,
-            'default_freight_charge_type': 'extra', 'default_freight_truck_movement': True}</field>
+            'default_freight_charge_type': 'extra', 'default_freight_faf': True}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Create a charge</p>
-            <p>What container jobs are charged: cartage, surcharges, booking fees and extras
-                such as a futile trip. Rate cards price them per customer.</p>
-        </field>
-    </record>
-
-    <!-- Booking fees of the depots and ports. -->
-    <record id="view_freight_port_fee_list" model="ir.ui.view">
-        <field name="name">freight.port.fee.list</field>
-        <field name="model">freight.port.fee</field>
-        <field name="arch" type="xml">
-            <list string="Booking Fees" editable="bottom">
-                <field name="sequence" widget="handle"/>
-                <field name="port_id" options="{'no_create': True}"/>
-                <field name="name"/>
-                <field name="amount"/>
-                <field name="auto_apply"/>
-                <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
-                <field name="currency_id" column_invisible="1"/>
-            </list>
-        </field>
-    </record>
-
-    <record id="view_freight_port_fee_search" model="ir.ui.view">
-        <field name="name">freight.port.fee.search</field>
-        <field name="model">freight.port.fee</field>
-        <field name="arch" type="xml">
-            <search>
-                <field name="port_id"/>
-                <field name="name"/>
-                <group>
-                    <filter name="group_port" string="Depot / Port" context="{'group_by': 'port_id'}"/>
-                </group>
-            </search>
-        </field>
-    </record>
-
-    <record id="action_freight_port_fee" model="ir.actions.act_window">
-        <field name="name">Booking Fees</field>
-        <field name="res_model">freight.port.fee</field>
-        <field name="view_mode">list</field>
-        <field name="context">{'search_default_group_port': 1}</field>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Add a booking fee</p>
-            <p>What a depot or port charges per container (its booking slot), passed on to the
-                customer on every container job there.</p>
+            <p>The rows of the rate cards: cartage, surcharges, booking fees and extras such as a
+                futile trip, with the jobs each applies to. Rate cards give their prices.</p>
         </field>
     </record>
 

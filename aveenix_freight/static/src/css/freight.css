@@ -276,10 +276,12 @@ a.avf-card:hover { transform: translateY(-4px); box-shadow: var(--av-shadow); bo
 .avf-mode input:focus-visible + span { outline: 2px solid var(--av-red); outline-offset: 2px; }
 .avf-form .avf-fcl-only,
 .avf-form .avf-road-only,
+.avf-form .avf-cartage-only,
 .avf-form .avf-heavy-only { display: none; }
 .avf-form:has(input[name="mode"][value="ocean_fcl"]:checked) .avf-fcl-only,
 .avf-form:has(input[name="mode"][value="road"]:checked) .avf-road-only,
 .avf-form:has(input[name="mode"][value="road"]:checked):has(option[data-cargo="container"]:checked) .avf-fcl-only,
+.avf-form:has(input[name="mode"][value="road"]:checked):has(option[data-cargo="container"]:checked) .avf-cartage-only,
 .avf-form:has(input[name="mode"][value="road"]:checked):has(option[data-cargo="heavy_lift"]:checked) .avf-heavy-only {
     display: block;
 }
@@ -362,3 +364,8 @@ a.avf-card:hover { transform: translateY(-4px); box-shadow: var(--av-shadow); bo
     .avf-route > div:last-child { text-align: center; }
     .avf-track-form { flex-direction: column; }
 }
+
+/* ── My Account: booking a container ───────────────────────────────── */
+/* The new site's fields, once "Add a new site" is chosen. */
+.o_freight_booking_form .o_freight_new_site { display: none; }
+.o_freight_booking_form:has(select[name="site_id"] option[value="new"]:checked) .o_freight_new_site { display: flex; }

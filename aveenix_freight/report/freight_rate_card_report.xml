@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- A rate card as the customer reads it: the table of charges, then
+         every price on a line of its own ("20FT FCL Container Move <25T
+         2 Way Move $181.00"). -->
+    <record id="action_report_freight_rate_card" model="ir.actions.report">
+        <field name="name">Rate Card</field>
+        <field name="model">freight.rate.card</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">aveenix_freight.report_freight_rate_card</field>
+        <field name="report_file">aveenix_freight.report_freight_rate_card</field>
+        <field name="print_report_name">'Rate Card - %s' % object.name</field>
+        <field name="binding_model_id" ref="model_freight_rate_card"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_freight_rate_card_document">
+        <t t-call="web.external_layout">
+            <div class="page">
+                <h2 class="mb-3" t-field="o.name"/>
+                <table class="table table-sm o_main_table">
+                    <thead>
+                        <tr>
+                            <th>Charge</th>
+                            <th class="text-end">20FT Price</th>
+                            <th class="text-end">40FT Price</th>
+                            <th class="text-center">FAF</th>
+                            <th class="text-center">Congestion</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="o.line_ids" t-as="line">
+                            <td><span t-field="line.product_id.name"/></td>
+                            <td class="text-end"><span t-if="line.price_20" t-field="line.price_20"/></td>
+                            <td class="text-end"><span t-if="line.price_40" t-field="line.price_40"/></td>
+                            <td class="text-center"><t t-out="'Y' if line.faf else 'N'"/></td>
+                            <td class="text-center"><t t-out="'Y' if line.congestion else 'N'"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="text-muted small">
+                    Prices before GST. FAF and congestion are charged at their rates in force on the
+                    invoice date, on the charges marked Y.
+                </p>
+                <div style="page-break-inside: avoid;">
+                    <h4 class="mt-4">Price List</h4>
+                    <div t-foreach="o._price_list()" t-as="item">
+                        <span t-out="item[0]"/> <strong t-out="item[1]"/>
+                    </div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_freight_rate_card">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="aveenix_freight.report_freight_rate_card_document"/>
+            </t>
+        </t>
+    </template>
+</odoo>

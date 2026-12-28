@@ -1,12 +1,16 @@
 {
     'name': 'Aveenix Website',
-    'version': '19.0.1.0.44',
+    'version': '19.0.1.0.46',
     'category': 'Website',
     'summary': 'Modern eCommerce website - red & gold design',
     'description': 'Modern eCommerce website - red & gold design',
     'author': 'Anantam Innovision Private Limited',
     'website': 'https://anantaminnovision.com/',
-    'depends': ['website', 'website_sale', 'payment', 'website_crm', 'website_sale_wishlist', 'product_brand', 'account', 'aveenix_rewards', 'im_livechat', 'social_media', 'website_blog'],
+    'depends': ['website', 'website_sale', 'payment', 'website_crm', 'website_sale_wishlist', 'product_brand', 'account', 'aveenix_rewards', 'im_livechat', 'social_media', 'website_blog',
+                # PDFs and emails in the colour theme a customer picks on the site.
+                'aveenix_document_layout',
+                # Customers reach their orders and invoices of every Aveenix company.
+                'aveenix_branches'],
     'data': [
         'security/security.xml',
         'security/ir.model.access.csv',

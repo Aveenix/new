@@ -4,12 +4,15 @@
         <record id="seq_freight_quote" model="ir.sequence">
             <field name="name">Freight Quote</field>
             <field name="code">freight.quote</field>
+            <!-- Shared by every company of the group (Aveenix Freight is a branch). -->
+            <field name="company_id" eval="False"/>
             <field name="prefix">AVQ/%(year)s/</field>
             <field name="padding">4</field>
         </record>
         <record id="seq_freight_shipment" model="ir.sequence">
             <field name="name">Freight Shipment</field>
             <field name="code">freight.shipment</field>
+            <field name="company_id" eval="False"/>
             <field name="prefix">AVS/%(year)s/</field>
             <field name="padding">4</field>
         </record>

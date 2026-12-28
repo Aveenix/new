@@ -129,6 +129,8 @@
                             <field name="commodity"/>
                             <field name="container_type" invisible="not is_container_load"/>
                             <field name="container_qty" invisible="not is_container_load"/>
+                            <field name="site_zip" invisible="not is_container_cartage"/>
+                            <field name="cartage_legs" invisible="not is_container_cartage"/>
                             <field name="packages" invisible="is_container_load"/>
                             <field name="weight_kg"/>
                             <field name="volume_cbm"/>

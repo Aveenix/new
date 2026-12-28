@@ -150,8 +150,10 @@ class TestFreightQuoteCartagePortal(FreightCartageQuoteCase, HttpCase):
         self.assertEqual(quote.state, 'won')
         self.assertFalse(quote.shipment_ids)
         self.assertIn('Thank you for accepting our quote', res.text)
-        self.assertIn('We are setting up your account', res.text)
+        self.assertIn('We have emailed you a link to set up My Account', res.text)
         self.assertIn('Containers booked: 0 of 2', res.text)
-        todo = quote.activity_ids
-        self.assertEqual(todo.user_id, agent)
-        self.assertEqual(todo.summary, 'Set up container cartage for Harbour Traders')
+        # The customer gets My Account at once; the agent is told, with no to-do.
+        self.assertTrue(quote.partner_id.user_ids._is_portal())
+        self.assertFalse(quote.activity_ids)
+        told = quote.message_ids.filtered(lambda m: agent.partner_id in m.partner_ids)
+        self.assertIn('they book their containers from My Account', told.body)

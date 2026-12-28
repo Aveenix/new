@@ -1,0 +1,411 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- My Account home: a vendor's jobs, drivers and vehicles (its people,
+         not its drivers). -->
+    <template id="portal_my_home_freight_vendor" inherit_id="portal.portal_my_home" name="Freight Vendor Portal Entries">
+        <div id="portal_client_category" position="inside">
+            <t t-set="freight_vendor_user" t-value="request.env.user.partner_id.commercial_partner_id.freight_vendor and not request.env.user.partner_id.freight_driver"/>
+            <t t-call="portal.portal_docs_entry">
+                <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
+                <t t-set="title">Jobs</t>
+                <t t-set="text">Container jobs to dispatch and in progress, and jobs offered to take</t>
+                <t t-set="url" t-value="'/my/freight/vendor/jobs'"/>
+                <t t-set="placeholder_count" t-value="'freight_vendor_job_count'"/>
+                <t t-set="config_card" t-value="freight_vendor_user"/>
+            </t>
+            <t t-call="portal.portal_docs_entry">
+                <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
+                <t t-set="title">Drivers &amp; Vehicles</t>
+                <t t-set="text">Invite your drivers, and keep your trucks and trailers</t>
+                <t t-set="url" t-value="'/my/freight/vendor/fleet'"/>
+                <t t-set="config_card" t-value="freight_vendor_user"/>
+            </t>
+        </div>
+    </template>
+
+    <template id="portal_breadcrumbs_freight_vendor" inherit_id="portal.portal_breadcrumbs" name="Freight Vendor Portal Breadcrumbs">
+        <xpath expr="//ol[hasclass('o_portal_submenu')]" position="inside">
+            <li t-if="page_name == 'freight_vendor_jobs'" class="breadcrumb-item">Jobs</li>
+            <li t-if="page_name == 'freight_vendor_job'" class="breadcrumb-item"><a href="/my/freight/vendor/jobs">Jobs</a></li>
+            <li t-if="page_name == 'freight_vendor_job'" class="breadcrumb-item" t-out="job.container_number"/>
+            <li t-if="page_name == 'freight_vendor_fleet'" class="breadcrumb-item">Drivers &amp; Vehicles</li>
+        </xpath>
+    </template>
+
+    <template id="portal_vendor_job_item" name="Vendor Job Item">
+        <a t-attf-href="/my/freight/vendor/jobs/#{job.id}" class="list-group-item list-group-item-action">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <strong t-out="job.container_number"/>
+                <span>
+                    <span t-if="job.broadcast" class="badge rounded-pill text-bg-info">Offered to your drivers</span>
+                    <span t-if="job.driver_id" class="badge rounded-pill text-bg-light"><i class="fa fa-user"/> <t t-out="job.driver_id.name"/></span>
+                    <span class="badge rounded-pill text-bg-light" t-out="state_labels[job.state]"/>
+                </span>
+            </div>
+            <div class="small"><span t-field="job.container_leg"/> · <t t-out="job.name"/> · <t t-out="job.partner_id.commercial_partner_id.name"/></div>
+            <div class="small text-muted"><t t-out="job.origin_address"/> → <t t-out="job.destination_address"/></div>
+            <div t-if="job.pickup_datetime and filterby != 'done'" class="small">
+                <i class="fa fa-clock-o"/> <span t-field="job.pickup_datetime" t-options="{'widget': 'datetime', 'hide_seconds': True}"/>
+                <span t-if="job.pickup_shift" class="text-muted">· <t t-out="job.pickup_shift[11:]"/></span>
+            </div>
+            <div t-if="filterby == 'done'" class="small d-flex justify-content-between">
+                <span t-if="job.actual_delivery_datetime"><i class="fa fa-check"/> Delivered <span t-field="job.actual_delivery_datetime" t-options="{'widget': 'datetime', 'hide_seconds': True}"/></span>
+                <strong t-field="job.cost_total"/>
+            </div>
+        </a>
+    </template>
+
+    <!-- Jobs: a vendor's container jobs by tab, the months summed up under
+         Completed. -->
+    <template id="portal_vendor_jobs" name="Vendor Jobs">
+        <t t-call="portal.portal_layout">
+            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+            <t t-call="portal.portal_searchbar">
+                <t t-set="title">Jobs</t>
+            </t>
+            <ul class="nav nav-pills nav-fill flex-nowrap overflow-auto mb-3 small">
+                <li class="nav-item">
+                    <a t-attf-class="nav-link #{filterby == 'dispatch' and 'active'}" href="/my/freight/vendor/jobs">
+                        To Dispatch <span class="badge rounded-pill text-bg-secondary" t-out="dispatch_count"/></a>
+                </li>
+                <li class="nav-item">
+                    <a t-attf-class="nav-link #{filterby == 'progress' and 'active'}" href="/my/freight/vendor/jobs?filterby=progress">
+                        In Progress <span class="badge rounded-pill text-bg-secondary" t-out="progress_count"/></a>
+                </li>
+                <li class="nav-item">
+                    <a t-attf-class="nav-link #{filterby == 'offered' and 'active'}" href="/my/freight/vendor/jobs?filterby=offered">
+                        Offered <span class="badge rounded-pill text-bg-secondary" t-out="offered_count"/></a>
+                </li>
+                <li class="nav-item">
+                    <a t-attf-class="nav-link #{filterby == 'done' and 'active'}" href="/my/freight/vendor/jobs?filterby=done">Completed</a>
+                </li>
+                <li class="nav-item">
+                    <a t-attf-class="nav-link #{filterby == 'rejected' and 'active'}" href="/my/freight/vendor/jobs?filterby=rejected">Rejected</a>
+                </li>
+            </ul>
+            <div t-if="message == 'rejected'" class="alert alert-info">Job handed back: we offer it to the other vendors.</div>
+            <div t-if="message == 'gone'" class="alert alert-warning">That job is no longer offered: another vendor took it.</div>
+            <t t-if="filterby == 'done' and summary">
+                <h5>Your completed jobs by month</h5>
+                <t t-call="portal.portal_table">
+                    <thead>
+                        <tr><th>Month</th><th class="text-end">Jobs</th><th class="text-end">Your charges</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="summary" t-as="row">
+                            <td><span t-out="row['month']" t-options="{'widget': 'date', 'format': 'MMMM yyyy'}"/></td>
+                            <td class="text-end" t-out="row['count']"/>
+                            <td class="text-end"><span t-out="row['cost']" t-options="{'widget': 'monetary', 'display_currency': summary_currency}"/></td>
+                        </tr>
+                    </tbody>
+                </t>
+                <p class="small text-muted">Before FAF and congestion, which the monthly statement adds.</p>
+            </t>
+            <t t-if="filterby == 'rejected'">
+                <div t-if="not records" class="alert alert-info">You have not handed back any job.</div>
+                <ul t-else="" class="list-group">
+                    <li t-foreach="records" t-as="rejection" class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <strong t-out="rejection.container_number"/>
+                            <span class="small text-muted"><span t-field="rejection.create_date" t-options="{'widget': 'datetime', 'hide_seconds': True}"/></span>
+                        </div>
+                        <div class="small"><span t-field="rejection.container_leg"/> · <t t-out="rejection.job_id.name"/></div>
+                        <div class="small text-muted" t-out="rejection.reason"/>
+                    </li>
+                </ul>
+            </t>
+            <t t-else="">
+                <div t-if="not records" class="alert alert-info">
+                    <t t-if="filterby == 'offered'">No jobs offered right now.</t>
+                    <t t-elif="filterby == 'done'">No completed jobs yet.</t>
+                    <t t-elif="filterby == 'progress'">No jobs on the road.</t>
+                    <t t-else="">No jobs to dispatch right now.</t>
+                </div>
+                <div t-else="" class="list-group">
+                    <t t-foreach="records" t-as="job" t-call="aveenix_freight.portal_vendor_job_item"/>
+                </div>
+            </t>
+            <div t-if="pager" class="o_portal_pager d-flex justify-content-center mt-3">
+                <t t-call="portal.pager"/>
+            </div>
+        </t>
+    </template>
+
+    <!-- One job as the vendor runs it: take it (offered), dispatch it, its
+         prices and extras, done for the driver, or hand it back. -->
+    <template id="portal_vendor_job" name="Vendor Job">
+        <t t-call="portal.portal_layout">
+            <t t-set="currency" t-value="job.currency_id"/>
+            <div class="card mt-3">
+                <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <h4 class="mb-0" t-out="job.container_number"/>
+                        <small class="text-muted"><span t-field="job.container_leg"/> · <t t-out="job.name"/></small>
+                    </div>
+                    <span class="badge rounded-pill text-bg-primary fs-6" t-out="state_labels[job.state]"/>
+                </div>
+                <div class="card-body">
+                    <div t-if="message == 'taken'" class="alert alert-success">The job is yours, at your rates: dispatch it.</div>
+                    <div t-if="message == 'dispatched'" class="alert alert-success">Saved: your driver sees the job in My Jobs.</div>
+                    <div t-if="message == 'charges'" class="alert alert-success">Your charges are saved.</div>
+                    <div t-if="message == 'picked_up'" class="alert alert-success">Picked up: the job is in transit.</div>
+                    <div t-if="message == 'delivered'" class="alert alert-success">Delivered. Thank you!</div>
+                    <div t-if="message == 'invalid'" class="alert alert-warning">Check what you entered: nothing was saved.</div>
+                    <div t-if="message == 'invoiced'" class="alert alert-warning">The job is invoiced: its charges can no longer change.</div>
+                    <div t-if="message == 'reason'" class="alert alert-warning">Say why you cannot do this job.</div>
+                    <div t-if="message == 'driver'" class="alert alert-warning">Dispatch a driver first.</div>
+                    <div t-if="message == 'cash'" class="alert alert-warning">Enter the cash collected (0 if none).</div>
+                    <div t-if="message == 'moved'" class="alert alert-warning">This job has changed meanwhile: check its status.</div>
+
+                    <t t-if="offered">
+                        <div class="alert alert-info">
+                            Offered to all vendors: the first to take it does it.
+                            At your rates it pays <strong t-out="estimate" t-options="{'widget': 'monetary', 'display_currency': currency}"/>.
+                        </div>
+                        <form t-attf-action="/my/freight/vendor/jobs/#{job.id}/take" method="post" class="mb-3">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <button type="submit" class="btn btn-primary btn-lg w-100"><i class="fa fa-hand-paper-o"/> Take this job</button>
+                        </form>
+                    </t>
+                    <t t-else="">
+                        <!-- Dispatch: the driver, truck, trailer and instructions. -->
+                        <form t-if="job.state in dispatch_states" t-attf-action="/my/freight/vendor/jobs/#{job.id}/dispatch"
+                              method="post" class="card card-body bg-light mb-3">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <h5>Dispatch</h5>
+                            <div t-if="not drivers" class="alert alert-warning mb-2">
+                                Invite your drivers first, in <a href="/my/freight/vendor/fleet">Drivers &amp; Vehicles</a>.
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_driver">Driver</label>
+                                    <select id="avf_driver" name="driver_id" class="form-select">
+                                        <option value="">No driver yet</option>
+                                        <option t-foreach="drivers" t-as="driver" t-att-value="driver.id"
+                                                t-att-selected="driver == job.driver_id" t-out="driver.name"/>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_truck">Truck</label>
+                                    <select id="avf_truck" name="truck_id" class="form-select">
+                                        <option value="">The driver's</option>
+                                        <option t-foreach="trucks" t-as="truck" t-att-value="truck.id"
+                                                t-att-selected="truck == job.truck_id" t-out="truck.license_plate"/>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_trailer">Trailer</label>
+                                    <select id="avf_trailer" name="trailer_id" class="form-select">
+                                        <option value="">The driver's</option>
+                                        <option t-foreach="trailers" t-as="trailer" t-att-value="trailer.id"
+                                                t-att-selected="trailer == job.trailer_id" t-out="trailer.license_plate"/>
+                                    </select>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="avf_instructions">Driver Instructions</label>
+                                    <textarea id="avf_instructions" name="driver_instructions" class="form-control" rows="2"
+                                              maxlength="2000"><t t-out="job.driver_instructions or ''"/></textarea>
+                                </div>
+                                <div t-if="job.state == 'booked'" class="col-12 form-check ms-1">
+                                    <input type="checkbox" id="avf_offer" name="offer" value="1" class="form-check-input"
+                                           t-att-checked="job.broadcast"/>
+                                    <label for="avf_offer" class="form-check-label">With no driver: offer to all my drivers (the first to take it gets it)</label>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary mt-2">Save</button>
+                        </form>
+
+                        <!-- Done for the driver. -->
+                        <div t-if="job.driver_id and job.state in dispatch_states" class="d-flex flex-wrap gap-2 mb-3">
+                            <form t-if="job.state == 'booked'" t-attf-action="/my/freight/vendor/jobs/#{job.id}/step/picked_up" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <button type="submit" class="btn btn-outline-primary"><i class="fa fa-truck"/> Mark Picked Up</button>
+                            </form>
+                            <form t-else="" t-attf-action="/my/freight/vendor/jobs/#{job.id}/step/delivered" method="post" class="d-flex gap-2">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <input t-if="job.cash_to_collect" type="number" name="cash" class="form-control" step="0.01" min="0"
+                                       required="required" t-att-value="job.cash_to_collect" placeholder="Cash collected"/>
+                                <button type="submit" class="btn btn-outline-success text-nowrap"><i class="fa fa-check"/> Mark Delivered</button>
+                            </form>
+                        </div>
+                    </t>
+
+                    <t t-call="aveenix_freight.portal_job_details"/>
+
+                    <!-- The vendor's prices: its cost, which we charge on with our markup. -->
+                    <h5 class="mt-4">Your Charges</h5>
+                    <form t-attf-action="/my/freight/vendor/jobs/#{job.id}/charges" method="post">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <t t-call="portal.portal_table">
+                            <thead>
+                                <tr>
+                                    <th>Charge</th>
+                                    <th class="text-end">Qty</th>
+                                    <th class="text-end">Your Price</th>
+                                    <th class="text-end">Amount</th>
+                                    <th t-if="can_change"/>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="job.charge_line_ids" t-as="charge">
+                                    <td style="white-space: normal; max-width: none;"><t t-out="charge.name"/></td>
+                                    <td class="text-end"><t t-out="charge.quantity" t-options="{'widget': 'float', 'precision': 2}"/></td>
+                                    <td class="text-end" style="width: 9rem; min-width: 7rem;">
+                                        <input t-if="can_change" type="number" min="0" step="0.01" class="form-control form-control-sm text-end"
+                                               t-attf-name="cost_#{charge.id}" t-att-value="'%.2f' % charge.cost_unit"/>
+                                        <span t-else="" t-out="charge.cost_unit" t-options="{'widget': 'monetary', 'display_currency': currency}"/>
+                                    </td>
+                                    <td class="text-end"><span t-out="charge.cost_subtotal" t-options="{'widget': 'monetary', 'display_currency': currency}"/></td>
+                                    <td t-if="can_change" class="text-center">
+                                        <label t-if="charge.added_by_vendor" class="small text-nowrap">
+                                            <input type="checkbox" t-attf-name="remove_#{charge.id}" value="1"/> Remove
+                                        </label>
+                                    </td>
+                                </tr>
+                                <tr class="fw-bold">
+                                    <td colspan="3">Total</td>
+                                    <td class="text-end"><span t-out="sum(job.charge_line_ids.mapped('cost_subtotal'))" t-options="{'widget': 'monetary', 'display_currency': currency}"/></td>
+                                    <td t-if="can_change"/>
+                                </tr>
+                            </tbody>
+                        </t>
+                        <t t-if="can_change">
+                            <div t-if="extras" class="row g-2 align-items-end mt-1">
+                                <div class="col-md-5">
+                                    <label class="form-label" for="avf_extra">Add an extra</label>
+                                    <select id="avf_extra" name="extra_product" class="form-select form-select-sm">
+                                        <option value="">-</option>
+                                        <option t-foreach="extras" t-as="extra" t-att-value="extra.id" t-out="extra.name"/>
+                                    </select>
+                                </div>
+                                <div class="col-4 col-md-2">
+                                    <label class="form-label" for="avf_extra_qty">Qty</label>
+                                    <input type="number" id="avf_extra_qty" name="extra_qty" class="form-control form-control-sm" min="0" step="0.01" value="1"/>
+                                </div>
+                                <div class="col-8 col-md-3">
+                                    <label class="form-label" for="avf_extra_cost">Your price</label>
+                                    <input type="number" id="avf_extra_cost" name="extra_cost" class="form-control form-control-sm" min="0" step="0.01"
+                                           placeholder="Your rate"/>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-secondary mt-2">Save Charges</button>
+                        </t>
+                    </form>
+
+                    <!-- Handed back before it is picked up. -->
+                    <details t-if="not offered and job.state == 'booked'" class="mt-4">
+                        <summary class="btn btn-outline-danger w-100">Hand back this job</summary>
+                        <form t-attf-action="/my/freight/vendor/jobs/#{job.id}/reject" method="post" class="mt-2">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <textarea name="reason" class="form-control" rows="3" required="required" maxlength="2000"
+                                      placeholder="Why can't you do this job?"/>
+                            <button type="submit" class="btn btn-danger w-100 mt-2">Hand back</button>
+                        </form>
+                    </details>
+                </div>
+            </div>
+            <a href="/my/freight/vendor/jobs" class="btn btn-link mt-2"><i class="fa fa-arrow-left"/> Jobs</a>
+        </t>
+    </template>
+
+    <!-- Drivers & Vehicles: the vendor's drivers (invited to sign in) and its
+         trucks and trailers, with who usually drives each. -->
+    <template id="portal_vendor_fleet" name="Drivers &amp; Vehicles">
+        <t t-call="portal.portal_layout">
+            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+            <t t-call="portal.portal_searchbar">
+                <t t-set="title">Drivers &amp; Vehicles</t>
+            </t>
+            <div t-if="message == 'invited'" class="alert alert-success">Driver invited: they get an email to sign in and see the jobs you dispatch to them.</div>
+            <div t-if="message == 'email'" class="alert alert-warning">That email address cannot be used: check it, or it may already sign in here.</div>
+            <div t-if="message == 'missing'" class="alert alert-warning">Enter the driver's name and email address.</div>
+            <div t-if="message == 'removed'" class="alert alert-info">Driver removed: they can no longer sign in.</div>
+            <div t-if="message == 'vehicle_added'" class="alert alert-success">Vehicle added.</div>
+            <div t-if="message == 'vehicle_removed'" class="alert alert-info">Vehicle removed.</div>
+            <div t-if="message == 'vehicle_missing'" class="alert alert-warning">Enter the registration and choose truck or trailer.</div>
+            <div t-if="message == 'saved'" class="alert alert-success">Saved.</div>
+
+            <h4>Drivers</h4>
+            <div t-if="not drivers" class="alert alert-info">No drivers yet: invite them below.</div>
+            <ul t-else="" class="list-group mb-3">
+                <li t-foreach="drivers" t-as="driver" class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div>
+                        <strong t-out="driver.name"/>
+                        <div class="small text-muted"><t t-out="driver.email"/><t t-if="driver.phone"> · <t t-out="driver.phone"/></t></div>
+                    </div>
+                    <span>
+                        <t t-set="user" t-value="access[driver.id]"/>
+                        <span t-if="user and user.login_date" class="badge rounded-pill text-bg-success">Signs in</span>
+                        <span t-elif="user" class="badge rounded-pill text-bg-warning">Invited</span>
+                        <span t-else="" class="badge rounded-pill text-bg-light">No sign-in</span>
+                        <form t-attf-action="/my/freight/vendor/drivers/#{driver.id}/remove" method="post" class="d-inline">
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                            <button type="submit" class="btn btn-sm btn-link text-danger">Remove</button>
+                        </form>
+                    </span>
+                </li>
+            </ul>
+            <form action="/my/freight/vendor/drivers/invite" method="post" class="card card-body bg-light mb-4">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <h5>Invite a driver</h5>
+                <div class="row g-2">
+                    <div class="col-md-4"><input type="text" name="name" class="form-control" placeholder="Name" required="required" maxlength="64"/></div>
+                    <div class="col-md-4"><input type="email" name="email" class="form-control" placeholder="Email" required="required" maxlength="64"/></div>
+                    <div class="col-md-4"><input type="tel" name="phone" class="form-control" placeholder="Phone" maxlength="64"/></div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-2">Invite</button>
+            </form>
+
+            <h4>Trucks &amp; Trailers</h4>
+            <div t-if="not vehicles" class="alert alert-info">No vehicles yet: add them below.</div>
+            <t t-else="" t-call="portal.portal_table">
+                <thead>
+                    <tr><th>Registration</th><th>Type</th><th>Usual Driver</th><th/></tr>
+                </thead>
+                <tbody>
+                    <tr t-foreach="vehicles" t-as="vehicle">
+                        <td><t t-out="vehicle.license_plate"/></td>
+                        <td><span t-field="vehicle.freight_role"/></td>
+                        <td>
+                            <form t-attf-action="/my/freight/vendor/vehicles/#{vehicle.id}/driver" method="post" class="d-flex gap-2">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <select name="driver_id" class="form-select form-select-sm">
+                                    <option value="">-</option>
+                                    <option t-foreach="drivers" t-as="driver" t-att-value="driver.id"
+                                            t-att-selected="driver == vehicle.driver_id" t-out="driver.name"/>
+                                </select>
+                                <button type="submit" class="btn btn-sm btn-secondary">Save</button>
+                            </form>
+                        </td>
+                        <td class="text-end">
+                            <form t-attf-action="/my/freight/vendor/vehicles/#{vehicle.id}/remove" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <button type="submit" class="btn btn-sm btn-link text-danger">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                </tbody>
+            </t>
+            <form action="/my/freight/vendor/vehicles/add" method="post" class="card card-body bg-light mt-2">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <h5>Add a truck or trailer</h5>
+                <div class="row g-2">
+                    <div class="col-md-4"><input type="text" name="license_plate" class="form-control" placeholder="Registration" required="required" maxlength="64"/></div>
+                    <div class="col-md-4">
+                        <select name="role" class="form-select" required="required">
+                            <option value="truck">Truck</option>
+                            <option value="trailer">Trailer</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <select name="driver_id" class="form-select">
+                            <option value="">Usual driver: none</option>
+                            <option t-foreach="drivers" t-as="driver" t-att-value="driver.id" t-out="driver.name"/>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-2">Add</button>
+            </form>
+        </t>
+    </template>
+</odoo>

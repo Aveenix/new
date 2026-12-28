@@ -46,13 +46,15 @@
         <field name="arch" type="xml">
             <form string="Invoice Container Jobs">
                 <p class="text-muted">
-                    One draft invoice per customer for the container jobs delivered in the period:
-                    each job's charges with its date, job and container, then FAF and congestion on
-                    the truck movements at the rates in force on the invoice date. Check and confirm
-                    them from Freight > Invoicing > Invoices.
+                    The system makes these drafts by itself on the 1st of each month, for the month
+                    before: use this for another period or to bill some again. One draft invoice per
+                    customer (or one self-billing bill per vendor, at its prices) for the container jobs
+                    delivered in the period, with FAF and congestion on the truck movements at the rates
+                    in force on the invoice date. Check them, then Confirm &amp; Send (filter To Check).
                 </p>
                 <group>
                     <group>
+                        <field name="kind" widget="radio" options="{'horizontal': true}"/>
                         <label for="date_from" string="Delivered"/>
                         <div class="o_row">
                             <field name="date_from"/> – <field name="date_to"/>
@@ -93,6 +95,15 @@
         <field name="target">new</field>
     </record>
 
+    <!-- The vendors' monthly bills, which we make for them (self-billing). -->
+    <record id="action_freight_vendor_bill_wizard" model="ir.actions.act_window">
+        <field name="name">Bill Vendors</field>
+        <field name="res_model">freight.monthly.invoice</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="context">{'default_kind': 'vendor'}</field>
+    </record>
+
     <!-- A monthly container invoice: its jobs, FAF and congestion again
          (after the invoice date changed), and the Job Details in Excel. -->
     <record id="view_move_form_freight" model="ir.ui.view">
@@ -101,15 +112,17 @@
         <field name="inherit_id" ref="account.view_move_form"/>
         <field name="arch" type="xml">
             <xpath expr="//header" position="inside">
-                <field name="freight_job_ids" invisible="1"/>
+                <field name="freight_has_jobs" invisible="1"/>
+                <button name="action_freight_confirm_send" type="object" string="Confirm &amp; Send" class="oe_highlight"
+                        invisible="state != 'draft' or not freight_has_jobs"/>
                 <button name="action_freight_update_surcharges" type="object" string="Update FAF &amp; Congestion"
-                        invisible="state != 'draft' or not freight_job_ids"/>
+                        invisible="state != 'draft' or not freight_has_jobs"/>
                 <button name="action_freight_job_details" type="object" string="Job Details (Excel)"
-                        invisible="not freight_job_ids"/>
+                        invisible="not freight_has_jobs"/>
             </xpath>
             <div name="button_box" position="inside">
                 <button name="action_freight_view_jobs" type="object" class="oe_stat_button" icon="fa-truck"
-                        invisible="not freight_job_ids" groups="aveenix_freight.group_freight_user">
+                        invisible="not freight_has_jobs" groups="aveenix_freight.group_freight_user">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Container Jobs</span>
                     </div>
@@ -121,32 +134,83 @@
         </field>
     </record>
 
-    <!-- The invoice PDF (and its portal view): the date, job and container
-         of each line a monthly container invoice bills, as v14's showed the
-         container. -->
+    <!-- The summary invoice: a monthly container invoice prints (and shows
+         on the portal) each charge once with its quantity and amount, then
+         the job details on the following pages. -->
     <template id="report_invoice_document_freight" inherit_id="account.report_invoice_document">
-        <xpath expr="//t[@t-set='lines_to_report']" position="after">
-            <t t-set="display_freight_jobs" t-value="any(l.freight_job_id for l in o.invoice_line_ids)"/>
-            <t t-set="freight_column_class" t-value="'d-none d-md-table-cell' if report_type == 'html' else ''"/>
-        </xpath>
-        <xpath expr="//th[@name='th_description']" position="before">
+        <xpath expr="//t[@t-set='display_taxes']" position="after">
+            <t t-set="display_freight_jobs" t-value="o.freight_has_jobs"/>
             <t t-if="display_freight_jobs">
-                <th name="th_freight_date" t-att-class="'text-start ' + freight_column_class"><span>Date</span></th>
-                <th name="th_freight_job" t-att-class="'text-start ' + freight_column_class"><span>Job</span></th>
-                <th name="th_freight_container" t-att-class="'text-start ' + freight_column_class"><span>Container #</span></th>
+                <t t-set="freight_summary" t-value="o._freight_summary_lines()"/>
+                <!-- The summary rows take the place of the lines. -->
+                <t t-set="lines_to_report" t-value="lines_to_report.browse()"/>
             </t>
         </xpath>
-        <xpath expr="//td[@name='account_invoice_line_name']" position="before">
+        <xpath expr="//tbody[hasclass('invoice_tbody')]" position="inside">
             <t t-if="display_freight_jobs">
-                <t t-set="freight_columns" t-value="line._freight_job_columns()"/>
-                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[0]"/>
-                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[1]"/>
-                <td t-att-class="'text-nowrap ' + freight_column_class" t-out="freight_columns[2]"/>
+                <t t-foreach="freight_summary" t-as="row">
+                    <tr t-if="row['display_type'] == 'line_note'" class="fst-italic o_line_note">
+                        <td colspan="99"><span t-out="row['name']" t-options="{'widget': 'text'}"/></td>
+                    </tr>
+                    <tr t-else="" name="freight_summary_line">
+                        <td name="freight_summary_name"><span t-out="row['name']" t-options="{'widget': 'text'}"/></td>
+                        <td class="text-end">
+                            <span class="text-nowrap" t-out="row['quantity']" t-options="{'widget': 'float', 'decimal_precision': 'Product Unit'}"/>
+                        </td>
+                        <td t-attf-class="text-end {{ 'd-none d-md-table-cell' if report_type == 'html' else '' }}">
+                            <span class="text-nowrap" t-out="row['price_unit']" t-options="{'widget': 'float', 'decimal_precision': 'Product Price'}"/>
+                        </td>
+                        <td t-if="display_discount" t-attf-class="text-end {{ 'd-none d-md-table-cell' if report_type == 'html' else '' }}">
+                            <span class="text-nowrap" t-out="row['discount']" t-options="{'widget': 'float', 'decimal_precision': 'Discount'}"/>
+                        </td>
+                        <td t-if="display_taxes" t-attf-class="text-end {{ 'd-none d-md-table-cell' if report_type == 'html' else '' }}">
+                            <span t-out="row['taxes']"/>
+                        </td>
+                        <td class="text-end o_price_total">
+                            <span class="text-nowrap" t-out="row['price_subtotal'] if o.company_price_include == 'tax_excluded' else row['price_total']"
+                                  t-options="{'widget': 'monetary', 'display_currency': o.currency_id}"/>
+                        </td>
+                    </tr>
+                </t>
+                <tr name="freight_job_count">
+                    <td colspan="99" class="text-muted small">
+                        <t t-out="len(o.freight_job_ids)"/> container jobs: the details are on the following pages.
+                    </td>
+                </tr>
             </t>
         </xpath>
-        <!-- A section or note row spans the three columns too. -->
-        <xpath expr="//tr/t[@t-set='line_colspan']" position="attributes">
-            <attribute name="t-value">3 + (1 if display_discount else 0) + (1 if display_taxes and not line.tax_ids else 0) + (3 if display_freight_jobs else 0)</attribute>
+        <xpath expr="//div[hasclass('page')]" position="inside">
+            <div t-if="display_freight_jobs" name="freight_job_details"
+                 t-att-style="'page-break-before: always;' if report_type == 'pdf' else None"
+                 t-att-class="None if report_type == 'pdf' else 'mt-5'">
+                <h4>Job Details</h4>
+                <table class="table table-sm table-borderless o_main_table">
+                    <thead>
+                        <tr>
+                            <th class="text-start">Date</th>
+                            <th class="text-start">Job</th>
+                            <th class="text-start">Container #</th>
+                            <th class="text-start">Charge</th>
+                            <th class="text-end">Qty</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="o._freight_detail_rows()" t-as="row">
+                            <t t-set="line" t-value="row[1]"/>
+                            <td class="text-nowrap"><t t-out="row[0][0]"/></td>
+                            <td class="text-nowrap"><t t-out="row[0][1]"/></td>
+                            <td class="text-nowrap"><t t-out="row[0][2]"/></td>
+                            <td><span t-field="line.name" t-options="{'widget': 'text'}"/></td>
+                            <td class="text-end"><span class="text-nowrap" t-field="line.quantity"/></td>
+                            <td class="text-end">
+                                <span t-if="o.company_price_include == 'tax_excluded'" class="text-nowrap" t-field="line.price_subtotal"/>
+                                <span t-else="" class="text-nowrap" t-field="line.price_total"/>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </xpath>
     </template>
 </odoo>

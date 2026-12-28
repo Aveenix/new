@@ -78,10 +78,32 @@
 
         var storedColor = null;
         try { storedColor = localStorage.getItem(COLOR_STORAGE_KEY); } catch(e) {}
-        if (storedColor) { applyColor(storedColor); }
 
         var popup = document.getElementById("av-color-popup");
         var DEFAULT_COLOR = popup ? popup.getAttribute("data-default-color") : null;
+        var LOGGED_IN = popup && popup.getAttribute("data-logged-in") === "1";
+        var SAVED_COLOR = popup ? popup.getAttribute("data-saved-color") : "";
+
+        // A signed-in customer's colour is kept on their account (their PDFs
+        // and emails use it): the one picked before signing in goes there,
+        // else the account's colour comes to this browser.
+        function saveColor(color) {
+            if (!LOGGED_IN) return;
+            fetch("/aveenix/theme_color", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({jsonrpc: "2.0", method: "call", params: {color: color || false}}),
+            }).catch(function () { /* the browser keeps it anyway */ });
+        }
+        if (LOGGED_IN) {
+            if (storedColor && storedColor !== SAVED_COLOR) {
+                saveColor(storedColor);
+            } else if (!storedColor && SAVED_COLOR) {
+                storedColor = SAVED_COLOR;
+                try { localStorage.setItem(COLOR_STORAGE_KEY, storedColor); } catch(e) {}
+            }
+        }
+        if (storedColor) { applyColor(storedColor); }
 
         document.querySelectorAll(".av-color-btn-wrapper").forEach(function(btn) {
             btn.addEventListener("click", function(e) {
@@ -97,6 +119,7 @@
                         localStorage.setItem(COLOR_STORAGE_KEY, color);
                     }
                 } catch(e) {}
+                saveColor(isDefault ? "" : color);
             });
         });
 

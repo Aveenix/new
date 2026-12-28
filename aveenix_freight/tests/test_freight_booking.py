@@ -6,7 +6,7 @@ import lxml.html
 import openpyxl
 
 from odoo import http
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
 
@@ -122,6 +122,55 @@ class TestFreightPortalBooking(FreightBookingCommon, HttpCase):
         response = self._post(page + '/book_second', seal_number='SEAL-8')
         self.assertIn('message=closed', response.url)
         self.assertEqual(full.seal_number, 'SEAL-7')
+
+
+@tagged('post_install', '-at_install')
+class TestFreightBranchBooking(FreightBookingCommon, HttpCase):
+    """The website is Aveenix Global's, its freight Aveenix Freight's (a
+    branch): what customers book online is the branch's."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._setup_booking()
+        website = cls.env['website'].get_current_website()
+        cls.branch = cls.env['res.company'].create({
+            'name': 'Aveenix Freight', 'parent_id': website.company_id.id,
+            'country_id': website.company_id.account_fiscal_country_id.id,
+        })
+        website.aveenix_freight_company_id = cls.branch
+        contact = cls.env['res.partner'].create({'name': 'Aroha', 'parent_id': cls.kiwi.id})
+        new_test_user(cls.env, 'kiwi.branch', groups='base.group_portal', partner_id=contact.id)
+
+    def test_booked_with_the_branch(self):
+        self.authenticate('kiwi.branch', 'kiwi.branch')
+        self.url_open('/my/freight/containers/book', data={
+            'csrf_token': http.Request.csrf_token(self), 'service': 'export_both',
+            'container_number': 'CMAU9915369', 'container_type': '40hc', 'site_id': self.site.id,
+            'depot_id': self.depot.id, 'port_id': self.port.id,
+        })
+        self.env.invalidate_all()
+        cycle = self.env['freight.container.cycle'].search([('name', '=', 'CMAU9915369')])
+        self.assertEqual(cycle.company_id, self.branch)
+        self.assertEqual(cycle.port_id, self.port)
+        self.assertEqual(cycle.first_job_id.company_id, self.branch)
+        self.assertTrue(cycle.first_job_id.name.startswith('AVS/'), 'numbered in the branch too')
+
+        self.env['ir.config_parameter'].set_param('aveenix_website.recaptcha_v2_enabled', 'False')
+        self.url_open('/freight/quote', data={
+            'csrf_token': http.Request.csrf_token(self), 'mode': 'air', 'contact_name': 'Aroha',
+            'email': 'aroha@example.com', 'origin_address': 'Auckland', 'destination_address': 'Sydney',
+            'commodity': 'Branch test cargo',
+        })
+        quote = self.env['freight.quote'].search([('commodity', '=', 'Branch test cargo')])
+        self.assertEqual(quote.company_id, self.branch)
+        self.assertTrue(quote.name.startswith('AVQ/'))
+
+    def test_freight_company_of_the_group(self):
+        website = self.env['website'].get_current_website()
+        stranger = self.env['res.company'].create({'name': 'Another Group'})
+        with self.assertRaises(ValidationError), self.env.cr.savepoint():
+            website.aveenix_freight_company_id = stranger
 
 
 @tagged('post_install', '-at_install')

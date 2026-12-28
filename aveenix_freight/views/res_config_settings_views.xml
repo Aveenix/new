@@ -13,4 +13,58 @@
             </block>
         </field>
     </record>
+
+    <!-- Settings > Freight (Freight > Configuration > Settings). -->
+    <record id="res_config_settings_view_form_freight_app" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.freight.app</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="base.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//form" position="inside">
+                <app data-string="Freight" string="Freight" name="aveenix_freight"
+                     groups="aveenix_freight.group_freight_manager">
+                    <block title="Container Bookings" name="freight_bookings_setting_container">
+                        <setting string="Auto-accept Online Bookings"
+                                 help="Container jobs customers book from My Account are booked at once and offered to the vendors. Customers marked Check Bookings, and jobs no rate prices, still wait for you to accept or reject them.">
+                            <field name="freight_auto_accept_bookings"/>
+                        </setting>
+                    </block>
+                </app>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_freight_config_settings" model="ir.actions.act_window">
+        <field name="name">Settings</field>
+        <field name="res_model">res.config.settings</field>
+        <field name="view_mode">form</field>
+        <field name="context">{'module': 'aveenix_freight', 'bin_size': False}</field>
+    </record>
+    <menuitem id="menu_freight_settings" name="Settings" parent="menu_freight_config"
+              action="action_freight_config_settings" sequence="1" groups="base.group_system"/>
+
+    <!-- Website > Freight: the company freight is booked with online. -->
+    <record id="view_website_form_freight_company" model="ir.ui.view">
+        <field name="name">website.form.freight.company</field>
+        <field name="model">website</field>
+        <field name="inherit_id" ref="website.view_website_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Freight" name="page_freight" groups="base.group_multi_company">
+                    <group>
+                        <group>
+                            <field name="aveenix_freight_company_id" options="{'no_create': True}"/>
+                        </group>
+                        <group>
+                            <div class="text-muted" colspan="2">
+                                Quote requests and container bookings made on this website are this
+                                company's (e.g. Aveenix Freight), and so are the shipments, jobs and
+                                invoices that follow. Empty: the website's company.
+                            </div>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
 </odoo>

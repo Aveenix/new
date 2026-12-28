@@ -10,4 +10,20 @@
         <field name="interval_number">15</field>
         <field name="interval_type">minutes</field>
     </record>
+
+    <!-- The monthly container invoices, drafted on the 1st for the month
+         before. 11:00 UTC on the 1st is already the 1st (or the 2nd) in every
+         inhabited timezone, so "the month before" is the right one wherever
+         the company is. Not updated: the admin may move or stop it. -->
+    <data noupdate="1">
+        <record id="ir_cron_freight_monthly_invoice" model="ir.cron">
+            <field name="name">Freight: monthly container invoices</field>
+            <field name="model_id" ref="model_freight_monthly_invoice"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_invoice_last_month()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">months</field>
+            <field name="nextcall" eval="(DateTime.now() + relativedelta(months=1)).strftime('%Y-%m-01 11:00:00')"/>
+        </record>
+    </data>
 </odoo>

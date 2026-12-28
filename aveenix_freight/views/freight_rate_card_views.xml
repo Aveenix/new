@@ -4,9 +4,14 @@
         <field name="name">freight.rate.card.list</field>
         <field name="model">freight.rate.card</field>
         <field name="arch" type="xml">
-            <list string="Rate Cards">
+            <list string="Rate Cards" decoration-warning="state == 'submitted'">
                 <field name="name"/>
                 <field name="is_default"/>
+                <field name="vendor_id" optional="show"/>
+                <field name="markup_percent"/>
+                <field name="state" widget="badge" optional="show"
+                       decoration-warning="state == 'submitted'" decoration-info="state == 'draft'"
+                       decoration-success="state == 'approved'"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>
         </field>
@@ -17,59 +22,76 @@
         <field name="model">freight.rate.card</field>
         <field name="arch" type="xml">
             <form string="Rate Card">
+                <header>
+                    <button name="action_approve" type="object" string="Approve New Prices" class="btn-primary"
+                            invisible="not vendor_id or not change_count" groups="aveenix_freight.group_freight_manager"/>
+                    <button name="action_send_back" type="object" string="Send Back"
+                            invisible="state != 'submitted'" groups="aveenix_freight.group_freight_manager"/>
+                    <button name="action_import_excel" type="object" string="Import from Excel"
+                            class="btn-secondary" groups="aveenix_freight.group_freight_manager"/>
+                    <button name="%(aveenix_freight.action_report_freight_rate_card)d" type="action"
+                            string="Print" class="btn-secondary"/>
+                    <field name="state" widget="statusbar" invisible="not vendor_id"/>
+                </header>
                 <sheet>
                     <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
                     <field name="active" invisible="1"/>
                     <div class="oe_title">
                         <label for="name"/>
-                        <h1><field name="name" placeholder="e.g. Kiwi Exports rates"/></h1>
+                        <h1><field name="name" placeholder="e.g. Container Cartage Rates"/></h1>
                     </div>
                     <group>
                         <group>
-                            <field name="is_default"/>
+                            <field name="is_default" invisible="vendor_id"/>
+                            <field name="vendor_id" invisible="is_default" options="{'no_create': True}"/>
+                            <field name="markup_percent"/>
                         </group>
                         <group>
                             <field name="company_id" groups="base.group_multi_company" options="{'no_create': True}"/>
                             <field name="currency_id" invisible="1"/>
+                            <field name="change_count" invisible="not change_count"/>
                         </group>
+                    </group>
+                    <group invisible="not vendor_id or state == 'approved'">
+                        <field name="review_note" placeholder="Why the new prices are sent back: the vendor reads it in My Account"/>
                     </group>
                     <notebook>
                         <page string="Rates" name="rates">
-                            <p class="text-muted">
-                                A job takes the rate that fits it with the most conditions; an empty
-                                condition fits every job. Container Cartage is priced on every job,
-                                surcharges (e.g. overweight) when a rate fits, the single leg charge on
-                                single-leg cycles, extras when the agent adds them.
+                            <p class="text-muted" invisible="vendor_id">
+                                A row per charge, with its 20FT and 40FT price (0: none for that size). Which
+                                jobs a charge applies to, and whether FAF and congestion are charged on it,
+                                is the charge's own (Configuration &gt; Charges), the same on every rate card.
+                                The master card's rows are the ones every vendor prices; the customer pays the
+                                price plus the markup.
+                            </p>
+                            <p class="text-muted" invisible="not vendor_id">
+                                The vendor's prices for the master card's rows: a row it has no price for
+                                costs the master card's. New prices from My Account wait in the New columns
+                                until approved; the customer pays the price plus the markup.
                             </p>
                             <field name="line_ids">
-                                <list editable="bottom">
+                                <!-- A vendor's card: its prices, and the new ones waiting beside them. -->
+                                <list editable="bottom" decoration-warning="has_change">
                                     <field name="sequence" widget="handle"/>
                                     <field name="product_id" options="{'no_create': True}"/>
-                                    <field name="container_size"/>
-                                    <field name="container_type" optional="show"/>
-                                    <field name="container_load"/>
-                                    <field name="port_ids" widget="many2many_tags" options="{'no_create': True}"/>
-                                    <field name="site_ids" widget="many2many_tags" options="{'no_create': True}"
-                                           optional="show"/>
-                                    <field name="min_weight_kg" optional="show"/>
-                                    <field name="max_weight_kg" optional="show"/>
-                                    <field name="basis"/>
-                                    <field name="price"/>
+                                    <field name="charge_type" optional="show" column_invisible="parent.vendor_id"/>
+                                    <field name="has_change" column_invisible="1"/>
+                                    <field name="price_20"/>
+                                    <field name="new_price_20" column_invisible="not parent.vendor_id"
+                                           invisible="not has_change"/>
+                                    <field name="price_40"/>
+                                    <field name="new_price_40" column_invisible="not parent.vendor_id"
+                                           invisible="not has_change"/>
+                                    <field name="faf" column_invisible="parent.vendor_id"/>
+                                    <field name="congestion" column_invisible="parent.vendor_id"/>
+                                    <field name="basis" optional="hide"/>
                                     <field name="currency_id" column_invisible="1"/>
-                                </list>
-                            </field>
-                        </page>
-                        <page string="Customers" name="customers">
-                            <p class="text-muted">Set a customer's rate card on the customer, in its Freight tab.</p>
-                            <field name="partner_ids" readonly="1">
-                                <list>
-                                    <field name="display_name" string="Customer"/>
-                                    <field name="city"/>
                                 </list>
                             </field>
                         </page>
                     </notebook>
                 </sheet>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -80,7 +102,10 @@
         <field name="arch" type="xml">
             <search>
                 <field name="name"/>
-                <field name="partner_ids" string="Customer"/>
+                <field name="vendor_id"/>
+                <filter name="to_approve" string="To Approve" domain="[('state', '=', 'submitted')]"/>
+                <filter name="changing" string="Changes Not Sent" domain="[('state', '=', 'draft')]"/>
+                <separator/>
                 <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
             </search>
         </field>
@@ -90,10 +115,91 @@
         <field name="name">Rate Cards</field>
         <field name="res_model">freight.rate.card</field>
         <field name="view_mode">list,form</field>
+        <field name="domain">[('vendor_id', '=', False)]</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Create a rate card</p>
-            <p>Prices for container cartage, surcharges and extras: one card per customer,
-                and a default card for the rest.</p>
+            <p class="o_view_nocontent_smiling_face">Create the master rate card</p>
+            <p>Prices for container cartage, surcharges, booking fees and extras, by container
+                size. The master card's rows are the ones every vendor prices, and it prices the jobs
+                no vendor does; the customer pays the price plus the markup. Import from Excel loads
+                a price list (Name, Freight Charge, 20FT, 40FT, FAF, Congestion).</p>
         </field>
+    </record>
+
+    <!-- Vendor Rates: each vendor's prices, sent for approval from My Account. -->
+    <record id="action_freight_vendor_rate_card" model="ir.actions.act_window">
+        <field name="name">Vendor Rates</field>
+        <field name="res_model">freight.rate.card</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('vendor_id', '!=', False)]</field>
+        <field name="context">{'search_default_to_approve': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No vendor rates yet</p>
+            <p>A vendor's prices for the master rate card's rows, and the markup the customer pays
+                on them. Vendors with portal access enter their prices in My Account and send them
+                for approval; or create a vendor's rate card here.</p>
+        </field>
+    </record>
+
+    <!-- Vendors: transport companies doing container jobs for us. -->
+    <record id="action_freight_vendors" model="ir.actions.act_window">
+        <field name="name">Vendors</field>
+        <field name="res_model">res.partner</field>
+        <field name="view_mode">kanban,list,form</field>
+        <field name="domain">[('freight_vendor', '=', True)]</field>
+        <field name="context">{'default_freight_vendor': True, 'default_is_company': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No vendors yet</p>
+            <p>Add the transport companies doing container jobs for you. Set a customer's vendor in
+                the customer's Freight tab; give a vendor's people portal access (Action > Grant
+                portal access) to let them enter their rates in My Account.</p>
+        </field>
+    </record>
+
+    <!-- Import from Excel. -->
+    <record id="view_freight_rate_card_import_form" model="ir.ui.view">
+        <field name="name">freight.rate.card.import.form</field>
+        <field name="model">freight.rate.card.import</field>
+        <field name="arch" type="xml">
+            <form string="Import Rate Card">
+                <field name="state" invisible="1"/>
+                <div invisible="state != 'upload'">
+                    <p class="text-muted">
+                        The price list as an Excel file. Its <b>Rate Card</b> sheet has a header row
+                        Name | Freight Charge | 20FT Price | 40FT Price | FAF | Congestion and a row per
+                        charge, e.g. "FCL Container Move &lt;25T | 2 Way Move | 181 | 250 | Y | N". An
+                        optional <b>Zone</b> sheet lists the zones (name, surcharge or "Quote",
+                        description), then a Postcode | Area | Urban / Rural | Zone | Surcharge | Notes
+                        header and the postcodes.
+                    </p>
+                    <p class="text-muted">
+                        Charges are found by name (Name and Freight Charge), else made from their words:
+                        FCL / MTY, 2 Way / 1 Way, weight bands such as "&gt;25 &lt;28T", DG, VBS. Their
+                        prices go on the rate card; FAF and Congestion are set on the charge. If a row has
+                        a problem nothing is imported, and the rows to correct are listed.
+                    </p>
+                    <group>
+                        <field name="card_id"/>
+                        <field name="file" filename="filename"/>
+                        <field name="filename" invisible="1"/>
+                    </group>
+                </div>
+                <div invisible="state != 'done'">
+                    <field name="summary" nolabel="1"/>
+                </div>
+                <footer>
+                    <button name="action_import" type="object" string="Import" class="btn-primary"
+                            invisible="state != 'upload'"/>
+                    <button special="cancel" string="Cancel" invisible="state != 'upload'"/>
+                    <button special="cancel" string="Close" class="btn-primary" invisible="state != 'done'"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_freight_rate_card_import" model="ir.actions.act_window">
+        <field name="name">Import Rate Card</field>
+        <field name="res_model">freight.rate.card.import</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
     </record>
 </odoo>

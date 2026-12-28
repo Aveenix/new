@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The company's logo, colour and details around every email: the
+         record's company (Aveenix Express, Freight...), in its customer's
+         colour theme, else the company's colour. -->
+    <template id="aveenix_email_company_footer">
+        <div t-if="company" t-attf-style="margin-top: 24px; padding-top: 8px; border-top: 2px solid #{av_color}; font-size: 11px; color: #777777;">
+            <b t-out="company.name" style="color: #454748;"/><br/>
+            <t t-out="', '.join(line.strip() for line in company.partner_id.sudo()._display_address(without_company=True).splitlines() if line.strip())"/>
+            <br t-if="company._aveenix_footer_details()"/>
+            <t t-foreach="company._aveenix_footer_details()" t-as="detail">
+                <t t-out="detail[0]"/>: <t t-out="detail[1]"/><t t-if="not detail_last"> | </t>
+            </t>
+        </div>
+    </template>
+
+    <template id="mail_notification_layout_aveenix" inherit_id="mail.mail_notification_layout">
+        <xpath expr="//t[@t-call='mail.notification_preview']" position="after">
+            <t t-set="av_color" t-value="company._aveenix_document_color(record) if company else '#212529'"/>
+            <div t-if="company" t-attf-style="max-width: 900px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 3px solid #{av_color};">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width: 100%;">
+                    <tr>
+                        <td valign="middle">
+                            <img t-if="not company.uses_default_logo" t-att-src="'/logo.png?company=%s' % company.id"
+                                 style="height: 40px;" t-att-alt="company.name"/>
+                        </td>
+                        <td valign="middle" align="right" t-attf-style="font-size: 14px; font-weight: bold; color: #{av_color};"
+                            t-out="company.name"/>
+                    </tr>
+                </table>
+            </div>
+        </xpath>
+        <xpath expr="//td[@t-if='has_button_access'][contains(@t-att-style, 'border-radius')]" position="attributes">
+            <attribute name="t-att-style">'border-radius: 3px; text-align: center; background: ' + av_color + ';'</attribute>
+        </xpath>
+        <!-- The company's details in place of Odoo's footer (name, phone, email). -->
+        <xpath expr="//div[@t-if='show_footer'][@style='margin-top:16px;']" position="before">
+            <t t-call="aveenix_document_layout.aveenix_email_company_footer"/>
+        </xpath>
+        <xpath expr="//div[@t-if='show_footer'][@style='margin-top:16px;']" position="attributes">
+            <attribute name="t-if">False</attribute>
+        </xpath>
+    </template>
+
+    <template id="mail_notification_light_aveenix" inherit_id="mail.mail_notification_light">
+        <xpath expr="//t[@t-call='mail.notification_preview']" position="after">
+            <t t-set="av_color" t-value="company._aveenix_document_color(record) if company else '#212529'"/>
+        </xpath>
+        <xpath expr="//table[@width='590']" position="attributes">
+            <attribute name="t-attf-style">padding: 24px; background-color: white; color: #454748; border-collapse:separate; border-top: 4px solid #{av_color};</attribute>
+        </xpath>
+        <xpath expr="(//span[@style='font-size: 20px; font-weight: bold;'])[1]" position="attributes">
+            <attribute name="t-attf-style">font-size: 20px; font-weight: bold; color: #{av_color};</attribute>
+        </xpath>
+        <xpath expr="(//span[@style='font-size: 20px; font-weight: bold;'])[2]" position="attributes">
+            <attribute name="t-attf-style">font-size: 20px; font-weight: bold; color: #{av_color};</attribute>
+        </xpath>
+        <xpath expr="//b[@t-out='company.name']/.." position="replace">
+            <td style="min-width: 590px; padding: 0 8px 0 8px;">
+                <t t-call="aveenix_document_layout.aveenix_email_company_footer"/>
+            </td>
+        </xpath>
+    </template>
+</odoo>

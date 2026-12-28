@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="report_layout_aveenix" model="report.layout">
+        <field name="name">Aveenix</field>
+        <field name="sequence">1</field>
+        <field name="view_id" ref="aveenix_document_layout.external_layout_aveenix"/>
+    </record>
+</odoo>
