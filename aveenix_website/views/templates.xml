@@ -20,7 +20,7 @@
                 <p class="av-prod-name" t-esc="product.name"/>
                 <div class="av-prod-stars">
                     <t t-foreach="range(1, 6)" t-as="av_ps">
-                        <i t-attf-class="fa #{'fa-star' if av_ps &lt;= int(round(product.rating_avg)) else 'fa-star-o'}"/>
+                        <i t-attf-class="fa #{'fa-star' if av_ps &lt;= int(round(product.sudo().rating_avg)) else 'fa-star-o'}"/>
                     </t>
                 </div>
                 <div class="av-prod-prices">
@@ -2442,9 +2442,9 @@
                                         <div class="av-review-item">
                                             <div class="av-review-stars mb-1">
                                                 <t t-foreach="range(1, 6)" t-as="av_s">
-                                                    <i t-attf-class="fa #{'fa-star' if av_s &lt;= int(round(product.rating_avg)) else 'fa-star-o'}"/>
+                                                    <i t-attf-class="fa #{'fa-star' if av_s &lt;= int(round(product.sudo().rating_avg)) else 'fa-star-o'}"/>
                                                 </t>
-                                                <span class="ms-2 fw-bold"><t t-esc="'%.2f' % product.rating_avg"/> / 5</span>
+                                                <span class="ms-2 fw-bold"><t t-esc="'%.2f' % product.sudo().rating_avg"/> / 5</span>
                                             </div>
                                             <div class="av-review-text text-muted">
                                                 Based on <t t-esc="product.rating_count"/> ratings from all sources.

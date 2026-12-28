@@ -20,8 +20,10 @@ access_freight_rate_card_user,freight.rate.card.user,model_freight_rate_card,gro
 access_freight_rate_card_manager,freight.rate.card.manager,model_freight_rate_card,group_freight_manager,1,1,1,1
 access_freight_rate_card_line_user,freight.rate.card.line.user,model_freight_rate_card_line,group_freight_user,1,0,0,0
 access_freight_rate_card_line_manager,freight.rate.card.line.manager,model_freight_rate_card_line,group_freight_manager,1,1,1,1
-access_freight_port_fee_user,freight.port.fee.user,model_freight_port_fee,group_freight_user,1,0,0,0
-access_freight_port_fee_manager,freight.port.fee.manager,model_freight_port_fee,group_freight_manager,1,1,1,1
+access_freight_zone_user,freight.zone.user,model_freight_zone,group_freight_user,1,0,0,0
+access_freight_zone_manager,freight.zone.manager,model_freight_zone,group_freight_manager,1,1,1,1
+access_freight_zone_postcode_user,freight.zone.postcode.user,model_freight_zone_postcode,group_freight_user,1,0,0,0
+access_freight_zone_postcode_manager,freight.zone.postcode.manager,model_freight_zone_postcode,group_freight_manager,1,1,1,1
 access_freight_surcharge_rate_user,freight.surcharge.rate.user,model_freight_surcharge_rate,group_freight_user,1,0,0,0
 access_freight_surcharge_rate_manager,freight.surcharge.rate.manager,model_freight_surcharge_rate,group_freight_manager,1,1,1,1
 access_freight_shipment_charge_user,freight.shipment.charge.user,model_freight_shipment_charge,group_freight_user,1,1,1,1
@@ -32,3 +34,5 @@ access_freight_job_rejection_user,freight.job.rejection.user,model_freight_job_r
 access_freight_job_rejection_manager,freight.job.rejection.manager,model_freight_job_rejection,group_freight_manager,1,1,1,1
 access_freight_cash_receipt_user,freight.cash.receipt.user,model_freight_cash_receipt,account.group_account_invoice,1,1,1,0
 access_freight_job_details_user,freight.job.details.user,model_freight_job_details,group_freight_user,1,1,1,0
+access_freight_rate_card_import_manager,freight.rate.card.import.manager,model_freight_rate_card_import,group_freight_manager,1,1,1,0
+access_freight_booking_reject_user,freight.booking.reject.user,model_freight_booking_reject,group_freight_user,1,1,1,0

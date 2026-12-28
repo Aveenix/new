@@ -1,4 +1,6 @@
-from odoo import _, api, fields, models
+from datetime import timedelta
+
+from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError
 
 # In display order: the website quote form and home widget list them as-is
@@ -23,6 +25,9 @@ CONTAINER_TYPES = [
 
 # The lengths container cartage is priced by; every type above starts with one.
 CONTAINER_SIZES = [('20', "20'"), ('40', "40'")]
+
+# How long a container cartage quote priced from the rate card is valid.
+_AUTO_QUOTE_DAYS = 30
 
 
 def container_size(container_type):
@@ -95,6 +100,13 @@ class FreightQuote(models.Model):
     volume_cbm = fields.Float(string='Volume (CBM)', digits=(16, 3))
     container_type = fields.Selection(CONTAINER_TYPES, string='Container Type')
     container_qty = fields.Integer(string='Containers', default=1)
+    # Container cartage: where the containers go to or come from (its zone
+    # prices them) and whether we move them both ways.
+    site_zip = fields.Char(string='Site Postcode', help="The customer site's postcode: its zone prices the cartage.")
+    cartage_legs = fields.Selection(
+        [('both', 'Both Ways (2 Way Move)'), ('single', 'One Way (1 Way Move)')], string='Moves', default='both',
+        help='Both: we bring the container to the site and take it away (two jobs). One way: one job.',
+    )
     is_hazardous = fields.Boolean(string='Dangerous Goods')
     needs_customs = fields.Boolean(string='Customs Clearance')
     needs_insurance = fields.Boolean(string='Cargo Insurance')
@@ -284,6 +296,79 @@ class FreightQuote(models.Model):
 
     # ── Customer answers from the portal ─────────────────────────────────
 
+    # ── Container cartage priced from the rate card ──────────────────────
+
+    def _cartage_estimate(self):
+        """The price per container of a cartage request, before GST, as its
+        jobs would be priced (the customer's vendor's rates, else the master
+        card's, plus the markup): an export's two jobs (both ways) or its
+        full one (one way), to the site's postcode, without the depot and
+        port fees, which depend on them. None when it cannot be priced: no
+        container type or postcode, a zone not serviced, no rate."""
+        self.ensure_one()
+        if not (self.container_type and self.site_zip):
+            return None
+        Partner = self.env['res.partner'].sudo()
+        customer = self.partner_id.commercial_partner_id
+        site = Partner.new({'name': self.destination_address, 'zip': self.site_zip.strip(),
+                            'country_id': self.company_id.account_fiscal_country_id.id})
+        values = {
+            'partner_id': customer or Partner, 'company_id': self.company_id, 'cycle_type': 'export',
+            'legs': self.cartage_legs or 'both', 'container_type': self.container_type, 'site_id': site,
+            'weight_kg': self.weight_kg, 'is_hazardous': self.is_hazardous,
+        }
+        leg = 'empty_delivery' if values['legs'] == 'both' else 'full_export'
+        amounts = [amount for _leg, amount in self.env['freight.container.cycle'].sudo()._booking_estimate(values, leg)]
+        return None if None in amounts else sum(amounts)
+
+    def _auto_price_cartage(self):
+        """A website request for container cartage priced from the rate card
+        and sent to the customer at once, valid for a month. Left to the
+        team, with a note why, when it cannot be priced."""
+        for quote in self.filtered(lambda q: q.is_container_cartage and q.state == 'new'):
+            per_container = quote._cartage_estimate()
+            if per_container is None:
+                quote.message_post(
+                    body=_('Not priced automatically: no container type or site postcode, a zone not serviced, '
+                           'or no rate for it. Price it by hand.'),
+                    subtype_xmlid='mail.mt_note')
+                continue
+            quote.write({
+                'quoted_amount': per_container * (quote.container_qty or 1),
+                'valid_until': fields.Date.context_today(quote) + timedelta(days=_AUTO_QUOTE_DAYS),
+                'state': 'quoted',
+            })
+            quote._find_or_create_partner()
+            quote.message_post_with_source(
+                'aveenix_freight.mail_template_freight_quote',
+                email_layout_xmlid='mail.mail_notification_layout_with_responsible_signature',
+                message_type='comment',
+                subtype_xmlid='mail.mt_comment',
+            )
+            quote.message_post(
+                body=_('Priced from the rate card and sent: %(price)s per container (depot and port fees as they '
+                       'apply), %(count)s container(s).',
+                       price=quote.currency_id.format(per_container), count=quote.container_qty or 1),
+                subtype_xmlid='mail.mt_note')
+
+    def _grant_portal_access(self):
+        """The customer gets My Account once it accepts (an email invites them
+        to set a password), to follow the shipment or book its containers.
+        Nothing when they already sign in; a note when it cannot be done."""
+        self.ensure_one()
+        partner = self._find_or_create_partner()
+        if partner.with_context(active_test=False).user_ids.filtered('active'):
+            return
+        wizard = self.env['portal.wizard'].sudo().create({'partner_ids': [Command.set(partner.ids)]})
+        try:
+            with self.env.cr.savepoint():
+                wizard.user_ids.with_company(self.company_id).action_grant_access()
+        except UserError as error:
+            self.message_post(body=_('No My Account access given to %(customer)s: %(error)s',
+                                     customer=partner.name, error=error), subtype_xmlid='mail.mt_note')
+        else:
+            self.message_post(body=_('My Account access sent to %s.', partner.email), subtype_xmlid='mail.mt_note')
+
     def action_portal_accept(self):
         """The customer accepts the price, which books the shipment at once,
         as booking a ride does: it is invoiced and emailed, and the customer
@@ -295,6 +380,7 @@ class FreightQuote(models.Model):
         if self.state != 'quoted':
             raise UserError(_('Only a quote with a price can be accepted.'))
         self.message_post(body=_('Quote accepted by the customer from the portal.'))
+        self._grant_portal_access()
         if self.is_container_cartage:
             self._accept_container_cartage()
             return self.env['freight.shipment']
@@ -304,17 +390,16 @@ class FreightQuote(models.Model):
         return shipment
 
     def _accept_container_cartage(self):
-        """Won, with the customer registered; the agent sets the customer up
-        to book containers, each one a cycle of jobs priced by their rate card
-        and invoiced monthly."""
+        """Won, with the customer registered and given My Account: they add
+        their sites and book each container there (offered to the vendors,
+        or done by the vendor we give them), invoiced monthly. The agent is
+        told."""
         customer = self._find_or_create_partner().commercial_partner_id
         self.state = 'won'
-        if self.user_id:
-            self.activity_schedule(
-                'mail.mail_activity_data_todo', user_id=self.user_id.id,
-                summary=_('Set up container cartage for %s', customer.name),
-                note=_('Give the customer a rate card, their site and portal access. Then add the containers '
-                       'with New Container, or the customer books them from My Account.'))
+        self.message_post(
+            body=_('%s accepted: they book their containers from My Account. Give them a vendor if one '
+                   'should do all their jobs.', customer.name),
+            partner_ids=self.user_id.partner_id.ids, subtype_xmlid='mail.mt_note')
 
     def action_portal_decline(self, reason=None):
         self.ensure_one()

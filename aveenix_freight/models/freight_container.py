@@ -376,6 +376,10 @@ class FreightContainerCycle(models.Model):
         }
         if from_job:
             vals.update(from_job._convert_to_write({field: from_job[field] for field in _NEXT_LEG_FIELDS}))
+            # The vendor that did the first leg (a free customer's too) does
+            # the second.
+            if from_job.vendor_id:
+                vals['vendor_id'] = from_job.vendor_id.id
         vals.update(values or {})
         return self.env['freight.shipment'].create(vals)
 
@@ -399,6 +403,33 @@ class FreightContainerCycle(models.Model):
         if online:
             job._request_online()
         return job
+
+    @api.model
+    def _booking_estimate(self, values, leg):
+        """What a booking costs the customer before GST, as its jobs would
+        be priced (the customer's vendor's rates, else the master card's,
+        plus the markup): [(leg, amount, or None where no rate prices it or
+        the site's zone needs a quote)], the booked leg first, then the
+        other of a both-legs cycle. values: the cycle's (partner_id,
+        company_id, cycle_type, legs, container_type, site_id: a partner,
+        maybe not saved yet, port_id, depot_id), plus weight_kg and
+        is_hazardous for the jobs."""
+        job_values = {key: values.pop(key) for key in ('weight_kg', 'is_hazardous') if key in values}
+        cycle = self.new(values)
+        legs = [leg] + [other for other in cycle._legs() if other != leg and cycle.legs == 'both']
+        Job = self.env['freight.shipment']
+        result = []
+        for job_leg in legs:
+            job = Job.new({
+                'cycle_id': cycle, 'container_leg': job_leg, 'partner_id': cycle.partner_id,
+                'company_id': cycle.company_id, 'container_type': cycle.container_type,
+                'site_id': cycle.site_id, **cycle._leg_route(job_leg), **job_values,
+            })
+            charges = job._auto_charges()
+            priced = charges['cartage']['price_unit'] and not cycle.site_id.freight_zone_id.not_serviced
+            result.append((job_leg, job.currency_id.round(sum(
+                vals['price_unit'] * vals['quantity'] for vals in charges.values())) if priced else None))
+        return result
 
     def _create_leg_job(self, leg):
         self.ensure_one()

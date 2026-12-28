@@ -213,7 +213,10 @@ class AveenixFreight(http.Controller):
         user = request.env.user
         if not user._is_public():
             vals['partner_id'] = user.partner_id.id
+        vals['company_id'] = request.website._aveenix_freight_company().id
         quote = request.env['freight.quote'].sudo().create(vals)
+        # Container cartage is priced and sent at once when the rate card can.
+        quote._auto_price_cartage()
         request.session['freight_quote_ref'] = quote.name
         return request.redirect('/freight/quote/thanks')
 
@@ -289,6 +292,9 @@ class AveenixFreight(http.Controller):
             'is_hazardous': bool(post.get('is_hazardous')),
             'needs_customs': bool(post.get('needs_customs')),
             'needs_insurance': bool(post.get('needs_insurance')),
+            # Container cartage: priced from the rate card on the site's postcode.
+            'site_zip': text('site_zip', 16) if is_container_load and mode == 'road' else False,
+            'cartage_legs': post.get('cartage_legs') if post.get('cartage_legs') in ('both', 'single') else 'both',
             'max_item_weight_kg': number('max_item_weight_kg', float) if is_heavy_lift else 0,
             'site_access': text('site_access', _MAX_NOTES) if is_heavy_lift else False,
             'notes': text('notes', _MAX_NOTES),

@@ -19,6 +19,8 @@
               action="action_freight_job_rejections" sequence="15"/>
     <menuitem id="menu_freight_cash_wallet" name="Cash Wallet" parent="menu_freight_dispatch_root"
               action="action_freight_cash_wallet" sequence="18"/>
+    <menuitem id="menu_freight_vendors" name="Vendors" parent="menu_freight_dispatch_root"
+              action="action_freight_vendors" sequence="19"/>
     <menuitem id="menu_freight_drivers" name="Drivers" parent="menu_freight_dispatch_root"
               action="action_freight_drivers" sequence="20"/>
     <!-- Vehicles are Fleet's: managed by its users. -->
@@ -30,6 +32,10 @@
               action="action_freight_invoices" sequence="10"/>
     <menuitem id="menu_freight_monthly_invoice" name="Invoice Container Jobs" parent="menu_freight_invoicing"
               action="action_freight_monthly_invoice" sequence="20"/>
+    <menuitem id="menu_freight_vendor_bills" name="Vendor Bills" parent="menu_freight_invoicing"
+              action="action_freight_vendor_bills" sequence="30"/>
+    <menuitem id="menu_freight_vendor_bill_wizard" name="Bill Vendors" parent="menu_freight_invoicing"
+              action="action_freight_vendor_bill_wizard" sequence="40"/>
 
     <menuitem id="menu_freight_config" name="Configuration" parent="menu_freight_root"
               sequence="90" groups="group_freight_manager"/>
@@ -45,10 +51,14 @@
               action="action_freight_road_service" sequence="20"/>
     <menuitem id="menu_freight_rate_cards" name="Rate Cards" parent="menu_freight_config"
               action="action_freight_rate_card" sequence="30"/>
+    <menuitem id="menu_freight_vendor_rate_cards" name="Vendor Rates" parent="menu_freight_config"
+              action="action_freight_vendor_rate_card" sequence="31"/>
     <menuitem id="menu_freight_charges" name="Charges" parent="menu_freight_config"
               action="action_freight_charge_product" sequence="32"/>
-    <menuitem id="menu_freight_port_fees" name="Booking Fees" parent="menu_freight_config"
-              action="action_freight_port_fee" sequence="34"/>
+    <menuitem id="menu_freight_zones" name="Zones" parent="menu_freight_config"
+              action="action_freight_zone" sequence="34"/>
+    <menuitem id="menu_freight_zone_postcodes" name="Postcodes" parent="menu_freight_config"
+              action="action_freight_zone_postcode" sequence="35"/>
     <menuitem id="menu_freight_surcharge_rates" name="FAF &amp; Congestion Rates" parent="menu_freight_config"
               action="action_freight_surcharge_rate" sequence="36"/>
 </odoo>

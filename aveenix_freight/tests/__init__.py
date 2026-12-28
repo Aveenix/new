@@ -9,3 +9,7 @@ from . import test_freight_booking
 from . import test_freight_shift
 from . import test_freight_cash
 from . import test_freight_quote_cartage
+from . import test_freight_vendor
+from . import test_freight_vendor_jobs
+from . import test_freight_customer_portal
+from . import test_freight_documents

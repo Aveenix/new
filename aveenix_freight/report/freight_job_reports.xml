@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- A container job's docket: what was moved, from and to, when and by
+         whom; once delivered and signed for, its proof of delivery (emailed
+         to the customer on delivery). -->
+    <record id="action_report_freight_job_docket" model="ir.actions.report">
+        <field name="name">Job Docket / POD</field>
+        <field name="model">freight.shipment</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">aveenix_freight.report_freight_job_docket</field>
+        <field name="report_file">aveenix_freight.report_freight_job_docket</field>
+        <field name="print_report_name">('POD %s' if object.state == 'delivered' else 'Job Docket %s') % object.name.replace('/', '-')</field>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_freight_job_docket_document">
+        <t t-call="web.external_layout">
+            <t t-set="o" t-value="o.sudo()"/>
+            <div class="page">
+                <h2 class="mb-1">
+                    <t t-if="o.state == 'delivered'">Proof of Delivery</t>
+                    <t t-else="">Job Docket</t>
+                    <span t-field="o.name"/>
+                </h2>
+                <p class="text-muted mb-3">
+                    Container <strong t-field="o.container_number"/> · <span t-field="o.container_leg"/>
+                    <t t-if="o.container_type"> · <span t-field="o.container_type"/></t>
+                    <t t-if="o.is_hazardous"> · <strong>Dangerous goods</strong></t>
+                </p>
+                <div class="row mb-3">
+                    <div class="col-6">
+                        <h5>Customer</h5>
+                        <div t-out="o.partner_id.commercial_partner_id.name"/>
+                        <div t-if="o.customer_ref">Reference: <span t-field="o.customer_ref"/></div>
+                    </div>
+                    <div class="col-6">
+                        <h5>Moved By</h5>
+                        <div t-if="o.vendor_id" t-out="o.vendor_id.name"/>
+                        <div t-if="o.driver_id">Driver: <span t-out="o.driver_id.name"/></div>
+                        <div t-if="o.truck_id">Truck: <span t-out="o.truck_id.license_plate or o.truck_id.name"/></div>
+                        <div t-if="o.trailer_id">Trailer: <span t-out="o.trailer_id.license_plate or o.trailer_id.name"/></div>
+                    </div>
+                </div>
+                <table class="table table-sm o_main_table">
+                    <thead>
+                        <tr><th></th><th>Where</th><th>When</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>From</strong></td>
+                            <td><t t-out="o.origin_address"/></td>
+                            <td><span t-if="o.actual_pickup_datetime" t-field="o.actual_pickup_datetime"/>
+                                <span t-elif="o.pickup_datetime">Planned <span t-field="o.pickup_datetime"/></span></td>
+                        </tr>
+                        <tr>
+                            <td><strong>To</strong></td>
+                            <td><t t-out="o.destination_address"/></td>
+                            <td><span t-if="o.actual_delivery_datetime" t-field="o.actual_delivery_datetime"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <div class="row mb-3 small">
+                    <div class="col-4" t-if="o.release_number">Release #: <span t-field="o.release_number"/></div>
+                    <div class="col-4" t-if="o.booking_number">Booking #: <span t-field="o.booking_number"/></div>
+                    <div class="col-4" t-if="o.seal_number">Seal #: <span t-field="o.seal_number"/></div>
+                    <div class="col-4" t-if="o.weight_kg">Weight: <span t-field="o.weight_kg"/> kg</div>
+                </div>
+                <div t-if="o.state == 'delivered'" class="border rounded p-3" style="page-break-inside: avoid;">
+                    <h5>Received</h5>
+                    <t t-if="o.pod_name">
+                        <div>By <strong t-field="o.pod_name"/>, <span t-field="o.pod_signed_at"/></div>
+                        <img t-if="o.pod_signature" t-att-src="image_data_uri(o.pod_signature)"
+                             style="max-height: 4cm; max-width: 10cm;" alt="Signature"/>
+                    </t>
+                    <div t-else="" class="text-muted">Delivered <span t-field="o.actual_delivery_datetime"/>, not signed for.</div>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <template id="report_freight_job_docket">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="aveenix_freight.report_freight_job_docket_document"/>
+            </t>
+        </t>
+    </template>
+
+    <!-- A customer's prices for container jobs: our master price list at its
+         vendor's prices (else ours) plus the markup, as its jobs are priced. -->
+    <record id="action_report_freight_customer_rates" model="ir.actions.report">
+        <field name="name">Container Rates</field>
+        <field name="model">res.partner</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">aveenix_freight.report_freight_customer_rates</field>
+        <field name="report_file">aveenix_freight.report_freight_customer_rates</field>
+        <field name="print_report_name">'Rates - %s' % object.commercial_partner_id.name</field>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_freight_customer_rates">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-set="company" t-value="(data or {}).get('company_id') and o.env['res.company'].browse(data['company_id']) or o.env.company"/>
+                <t t-set="rates" t-value="o._freight_rates(company)"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Container Rates</h2>
+                        <p class="text-muted">For <strong t-out="o.commercial_partner_id.name"/>, as at <span t-out="context_timestamp(datetime.datetime.now()).date()" t-options="{'widget': 'date'}"/>.</p>
+                        <p t-if="not rates[1]" class="text-muted">No rates yet.</p>
+                        <table t-else="" class="table table-sm o_main_table">
+                            <thead><tr><th>Charge</th><th class="text-end">Price</th></tr></thead>
+                            <tbody>
+                                <tr t-foreach="rates[1]" t-as="item">
+                                    <td t-out="item[0]"/>
+                                    <td class="text-end" t-out="item[1]"/>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="text-muted small">
+                            Prices before GST, per container move. FAF and congestion are charged on your monthly
+                            invoice at the rates in force on its date.
+                        </p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+
+    <!-- A customer's container jobs of a month: date, job, container, route
+         and charges (data: date_from, date_to; else this month). -->
+    <record id="action_report_freight_job_summary" model="ir.actions.report">
+        <field name="name">Container Job Summary</field>
+        <field name="model">res.partner</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">aveenix_freight.report_freight_job_summary</field>
+        <field name="report_file">aveenix_freight.report_freight_job_summary</field>
+        <field name="print_report_name">'Job Summary - %s' % object.commercial_partner_id.name</field>
+        <field name="binding_model_id" ref="base.model_res_partner"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_freight_job_summary">
+        <t t-call="web.html_container">
+            <t t-set="today" t-value="context_timestamp(datetime.datetime.now()).date()"/>
+            <t t-set="date_from" t-value="(data or {}).get('date_from') and datetime.date.fromisoformat(data['date_from']) or today.replace(day=1)"/>
+            <t t-set="date_to" t-value="(data or {}).get('date_to') and datetime.date.fromisoformat(data['date_to']) or today"/>
+            <t t-foreach="docs" t-as="o">
+                <t t-set="jobs" t-value="o._freight_job_summary(date_from, date_to)"/>
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Container Job Summary</h2>
+                        <p class="text-muted">
+                            <strong t-out="o.commercial_partner_id.name"/>:
+                            jobs delivered from <span t-out="date_from" t-options="{'widget': 'date'}"/>
+                            to <span t-out="date_to" t-options="{'widget': 'date'}"/>.
+                        </p>
+                        <p t-if="not jobs" class="text-muted">No container jobs delivered in this period.</p>
+                        <table t-else="" class="table table-sm o_main_table">
+                            <thead>
+                                <tr>
+                                    <th>Delivered</th><th>Job</th><th>Container</th><th>Move</th>
+                                    <th>Your Ref.</th><th>From → To</th><th class="text-end">Charges</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="jobs" t-as="job">
+                                    <td class="text-nowrap"><span t-field="job.actual_delivery_datetime" t-options="{'widget': 'date'}"/></td>
+                                    <td class="text-nowrap"><t t-out="job.name"/></td>
+                                    <td class="text-nowrap"><t t-out="job.container_number"/></td>
+                                    <td><span t-field="job.container_leg"/></td>
+                                    <td><t t-out="job.customer_ref"/></td>
+                                    <td class="small"><t t-out="job.origin_address"/> → <t t-out="job.destination_address"/></td>
+                                    <td class="text-end text-nowrap"><span t-field="job.amount"/></td>
+                                </tr>
+                                <tr class="fw-bold">
+                                    <td colspan="6"><t t-out="len(jobs)"/> jobs</td>
+                                    <td class="text-end text-nowrap"><span t-out="sum(jobs.mapped('amount'))" t-options="{'widget': 'monetary', 'display_currency': jobs[:1].currency_id}"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="text-muted small">Charges before GST. FAF and congestion are on your monthly invoice.</p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The Aveenix layout: the same format for every Aveenix company, with
+         its own logo, address, bank and colours. The colour of a document is
+         its customer's colour theme, else the company's primary colour. -->
+    <template id="external_layout_aveenix" name="Aveenix">
+        <t t-set="doc_color" t-value="company._aveenix_document_color(o)"/>
+        <t t-set="doc_class" t-value="'o_aveenix_doc_%s_%s' % ((o._name or '').replace('.', '_'), o.id) if o else 'o_aveenix_doc'"/>
+        <div t-attf-class="header o_company_#{company.id}_layout o_aveenix_header">
+            <div class="row">
+                <div class="col-6 o_aveenix_logo">
+                    <img t-if="company.logo" t-att-src="image_data_uri(company.logo)" alt="Logo"/>
+                </div>
+                <div class="col-6" name="company_address">
+                    <div class="o_aveenix_company_name" t-out="company.name">Aveenix Freight Ltd</div>
+                    <div t-field="company.partner_id"
+                         t-options='{"widget": "contact", "fields": ["address"], "no_marker": true}'/>
+                </div>
+            </div>
+        </div>
+
+        <div t-attf-class="article o_report_layout_aveenix o_company_#{company.id}_layout #{doc_class}"
+             t-att-data-oe-model="o and o._name"
+             t-att-data-oe-id="o and o.id"
+             t-att-data-oe-lang="o and o.env.context.get('lang')">
+            <!-- The colour of this document's totals (doc_color is a checked hex colour). -->
+            <style t-out="'.{c} .o_total td, .{c} .o_total strong, .{c} .o_aveenix_color {{ color: {color} !important; }} .{c} .o_total td {{ border-bottom: 1px solid #212529; }}'.format(c=doc_class, color=doc_color)"/>
+            <t t-call="web.address_layout"/>
+            <h2 class="o_aveenix_title" t-attf-style="color: #{doc_color};" t-out="layout_document_title"/>
+            <t t-out="0"/>
+        </div>
+
+        <div t-attf-class="footer o_company_#{company.id}_layout o_aveenix_footer {{report_type != 'pdf' and 'mt-auto'}}">
+            <div class="o_aveenix_thanks text-center" t-attf-style="color: #{doc_color};">
+                <t t-if="company.aveenix_thank_you" t-out="company.aveenix_thank_you"/>
+                <t t-else="">Thank you for trusting <t t-out="company.name"/>.</t>
+            </div>
+            <div class="o_aveenix_details text-center">
+                <t t-foreach="company._aveenix_footer_details()" t-as="detail">
+                    <span class="o_aveenix_detail text-nowrap"><t t-out="detail[0]"/>: <t t-out="detail[1]"/></span>
+                </t>
+            </div>
+            <div t-if="report_type == 'pdf'" class="o_aveenix_page text-end text-muted">
+                Page <span class="page"/> / <span class="topage"/>
+            </div>
+        </div>
+    </template>
+
+    <!-- The total with its currency: "Total (NZD)". -->
+    <template id="document_tax_totals_template_aveenix" inherit_id="account.document_tax_totals_template">
+        <xpath expr="//tr[hasclass('o_total')]/td[1]/strong" position="inside">
+            <t t-if="currency"> (<t t-out="currency.name"/>)</t>
+        </xpath>
+    </template>
+</odoo>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Zones, found from the postcode of a customer site: their surcharges
+         are charges applying to them (Configuration > Charges). -->
+    <record id="view_freight_zone_list" model="ir.ui.view">
+        <field name="name">freight.zone.list</field>
+        <field name="model">freight.zone</field>
+        <field name="arch" type="xml">
+            <list string="Zones">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="description"/>
+                <field name="not_serviced"/>
+                <field name="postcode_count" string="Postcodes"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_zone_form" model="ir.ui.view">
+        <field name="name">freight.zone.form</field>
+        <field name="model">freight.zone</field>
+        <field name="arch" type="xml">
+            <form string="Zone">
+                <sheet>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="e.g. Zone 2"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="description"/>
+                        </group>
+                        <group>
+                            <field name="not_serviced"/>
+                        </group>
+                    </group>
+                    <p class="text-muted">
+                        A customer site takes the zone of its postcode (or the one chosen on it). Its
+                        surcharge is a charge applying to this zone, priced on the rate cards.
+                    </p>
+                    <field name="postcode_ids">
+                        <list editable="bottom">
+                            <field name="name"/>
+                            <field name="area"/>
+                            <field name="area_type"/>
+                            <field name="note"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_freight_zone_search" model="ir.ui.view">
+        <field name="name">freight.zone.search</field>
+        <field name="model">freight.zone</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="postcode_ids" string="Postcode"/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_zone" model="ir.actions.act_window">
+        <field name="name">Zones</field>
+        <field name="res_model">freight.zone</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Create a zone</p>
+            <p>Delivery zones by postcode (Zone 1: metro, Zone 2...), for the zone surcharges.
+                Import from Excel on a rate card loads them from its Zone sheet.</p>
+        </field>
+    </record>
+
+    <record id="view_freight_zone_postcode_list" model="ir.ui.view">
+        <field name="name">freight.zone.postcode.list</field>
+        <field name="model">freight.zone.postcode</field>
+        <field name="arch" type="xml">
+            <list string="Postcodes" editable="bottom">
+                <field name="name"/>
+                <field name="area"/>
+                <field name="area_type"/>
+                <field name="zone_id" options="{'no_create': True}"/>
+                <field name="note"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_freight_zone_postcode_search" model="ir.ui.view">
+        <field name="name">freight.zone.postcode.search</field>
+        <field name="model">freight.zone.postcode</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="area"/>
+                <field name="zone_id"/>
+                <group>
+                    <filter name="group_zone" string="Zone" context="{'group_by': 'zone_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_freight_zone_postcode" model="ir.actions.act_window">
+        <field name="name">Postcodes</field>
+        <field name="res_model">freight.zone.postcode</field>
+        <field name="view_mode">list</field>
+    </record>
+</odoo>

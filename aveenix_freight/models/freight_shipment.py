@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from urllib.parse import quote
 
 import pytz
+from markupsafe import Markup
 
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
@@ -42,7 +43,9 @@ _TRACKING_ALPHABET = ''.join(
 
 
 # What a container job's own charges are priced on (see _update_charges).
-_PRICING_FIELDS = ('partner_id', 'container_type', 'weight_kg', 'site_id', 'origin_port_id', 'destination_port_id')
+_PRICING_FIELDS = (
+    'partner_id', 'vendor_id', 'container_type', 'weight_kg', 'is_hazardous', 'site_id', 'origin_port_id', 'destination_port_id',
+)
 
 # A container job still to be done by its driver: booked, or on the road.
 DISPATCH_STATES = ('booked', 'in_transit', 'arrived')
@@ -177,6 +180,8 @@ class FreightShipment(models.Model):
     invoice_ids = fields.One2many('account.move', 'freight_shipment_id', string='Invoices')
     # A container job is billed by lines of the customer's monthly invoice.
     job_invoice_line_ids = fields.One2many('account.move.line', 'freight_job_id', string='Invoice Lines')
+    # The vendor's monthly bill paying it for the job.
+    bill_line_ids = fields.One2many('account.move.line', 'freight_bill_job_id', string='Vendor Bill Lines')
     # Both computed as sudo: the freight team sees whether a shipment is
     # paid without needing access to Invoicing.
     invoice_count = fields.Integer(compute='_compute_invoice_count', compute_sudo=True)
@@ -193,6 +198,8 @@ class FreightShipment(models.Model):
         ondelete='restrict', index='btree_not_null', tracking=True,
     )
     container_leg = fields.Selection(CONTAINER_LEGS, string='Job Type', copy=False, readonly=True)
+    # The job type's name, for emails (their templates read fields only).
+    container_leg_label = fields.Char(compute='_compute_container_leg_label')
     container_number = fields.Char(related='cycle_id.name', store=True, index=True)
     customer_ref = fields.Char(string='Customer Reference #')
     site_id = fields.Many2one('res.partner', string='Customer Site')
@@ -204,6 +211,10 @@ class FreightShipment(models.Model):
     deadline_state = fields.Selection(
         [('due', 'Due'), ('warning', 'Due Soon')], string='Last Free Day Alert',
         compute='_compute_deadline_state', search='_search_deadline_state',
+    )
+    booking_rejection = fields.Text(
+        string='Booking Rejected', copy=False, tracking=True,
+        help='Why we rejected the customer\'s online booking: shown to them on the container in My Account.',
     )
     portal_requested_at = fields.Datetime(
         string='Requested Online', copy=False, readonly=True,
@@ -243,9 +254,47 @@ class FreightShipment(models.Model):
     charge_line_ids = fields.One2many('freight.shipment.charge', 'shipment_id', string='Charges', copy=False)
     rate_card_id = fields.Many2one(
         'freight.rate.card', string='Rate Card', compute='_compute_rate_card_id',
-        help="The customer's rate card, else the default one.",
+        help="The vendor's rate card, else the master one. The master card's rows say which charges a job "
+             "has; a row the vendor has no price for costs the master card's.",
+    )
+    markup_percent = fields.Float(
+        string='Markup %', compute='_compute_rate_card_id', digits=(16, 2),
+        help="The rate card's markup: added on the vendor's price to make the customer price.",
+    )
+    # Who does the job: the customer's vendor, or the vendor that took it.
+    # Its rates price the job.
+    vendor_id = fields.Many2one(
+        'res.partner', string='Vendor', domain=[('freight_vendor', '=', True)], tracking=True, copy=False,
+        compute='_compute_vendor_id', store=True, readonly=False, precompute=True, index='btree_not_null',
+        help="Does the job, at its rates: the customer's vendor, else any vendor that takes it. Empty: "
+             "priced on the master rate card.",
+    )
+    # Offered to every vendor in My Account > Jobs (a free customer's job, or
+    # one its vendor handed back): the first to take it does it.
+    vendor_offered = fields.Boolean(
+        string='Offered to Vendors', copy=False, tracking=True,
+        compute='_compute_vendor_offered', store=True, readonly=False,
+        help='Shown to every vendor in My Account > Jobs: the first to take it does it, at its rates. Offered '
+             'by itself when a job with no vendor is booked; ends once the job has a vendor or a driver.',
+    )
+    vendor_changed_charges = fields.Boolean(
+        string='Vendor Changed Charges', copy=False, readonly=True, tracking=True,
+        help='The vendor changed its prices or added extras from My Account: the customer pays them plus '
+             'the markup. Check them on the monthly invoice.',
+    )
+    cost_total = fields.Monetary(
+        string='Vendor Cost', compute='_compute_cost_total', store=True,
+        help="What the job's charges cost at the vendor's prices.",
+    )
+    margin = fields.Monetary(
+        string='Margin', compute='_compute_cost_total', store=True,
+        help='The charges to the customer less their vendor cost (before FAF and congestion).',
     )
     has_missing_rate = fields.Boolean(compute='_compute_has_missing_rate')
+    zone_id = fields.Many2one(
+        related='site_id.freight_zone_id', string='Zone',
+        help="The customer site's zone, from its postcode: its zone surcharge.",
+    )
     # Dispatch: who moves the container, with what, and when it was done.
     driver_id = fields.Many2one(
         'res.partner', string='Driver', tracking=True, copy=False, index='btree_not_null',
@@ -280,7 +329,11 @@ class FreightShipment(models.Model):
         help='Shown to every driver in My Jobs > Offered: the first to take it gets it. '
              'Ends once the job has a driver.',
     )
-    rejection_ids = fields.One2many('freight.job.rejection', 'job_id', string='Rejected by Drivers')
+    driver_instructions = fields.Text(
+        string='Driver Instructions', copy=False,
+        help='From the vendor (or us) to the driver, shown on the job in My Jobs.',
+    )
+    rejection_ids = fields.One2many('freight.job.rejection', 'job_id', string='Rejections')
     # Cash on delivery (v14 Cash Wallet): the office asks the driver to collect
     # cash, the driver enters what they collected on delivery and holds it
     # until they hand it in, received as a customer payment.
@@ -306,6 +359,11 @@ class FreightShipment(models.Model):
     actual_delivery_datetime = fields.Datetime(
         string='Delivered At', copy=False, help='Set when the job is delivered, unless entered.',
     )
+    # Proof of delivery: who took the container at the site, signed on the
+    # driver's phone (My Jobs), printed on the job docket.
+    pod_name = fields.Char(string='Received By', copy=False, tracking=True)
+    pod_signature = fields.Binary(string='Signature', copy=False, attachment=True)
+    pod_signed_at = fields.Datetime(string='Signed At', copy=False)
 
     _tracking_number_uniq = models.Constraint(
         'UNIQUE(tracking_number)', 'Tracking numbers must be unique.',
@@ -327,17 +385,35 @@ class FreightShipment(models.Model):
             job.amount_tax = sum(job.charge_line_ids.mapped('price_tax'))
             job.amount_total = job.amount + job.amount_tax
 
-    @api.depends('partner_id.commercial_partner_id.freight_rate_card_id', 'company_id')
+    @api.depends('vendor_id', 'company_id')
     def _compute_rate_card_id(self):
         for shipment in self:
-            shipment.rate_card_id = shipment._rate_card()
+            master, vendor_card, markup = shipment._pricing()
+            shipment.rate_card_id = vendor_card or master
+            shipment.markup_percent = markup
 
-    @api.depends('charge_line_ids.auto_key', 'charge_line_ids.price_unit')
-    def _compute_has_missing_rate(self):
+    @api.depends('partner_id')
+    def _compute_vendor_id(self):
+        # Only when the customer changes: a vendor the customer gets later
+        # does not take over the jobs it already has.
         for shipment in self:
-            shipment.has_missing_rate = any(
-                charge.auto_key in ('cartage', 'single_leg') and not charge.price_unit
-                for charge in shipment.charge_line_ids
+            shipment.vendor_id = shipment.partner_id.commercial_partner_id.freight_vendor_id
+
+    @api.depends('cycle_id', 'amount', 'charge_line_ids.cost_subtotal')
+    def _compute_cost_total(self):
+        for shipment in self:
+            cost = sum(shipment.charge_line_ids.mapped('cost_subtotal')) if shipment.cycle_id else 0.0
+            shipment.cost_total = cost
+            shipment.margin = shipment.amount - cost if shipment.cycle_id else 0.0
+
+    @api.depends('charge_line_ids.auto_key', 'charge_line_ids.price_unit', 'site_id.freight_zone_id.not_serviced')
+    def _compute_has_missing_rate(self):
+        """No price for the move itself, or a site in a zone not serviced
+        (a job there needs a quote)."""
+        for shipment in self:
+            shipment.has_missing_rate = bool(shipment.cycle_id) and (
+                shipment.site_id.freight_zone_id.not_serviced
+                or any(charge.auto_key == 'cartage' and not charge.price_unit for charge in shipment.charge_line_ids)
             )
 
     @api.depends('cycle_id.dehire_date', 'container_leg')
@@ -368,16 +444,118 @@ class FreightShipment(models.Model):
         return Domain('state', 'in', _DEADLINE_STATES) & alerts
 
     def _request_online(self):
-        """Booked by the customer from My Account: mark the request and tell
-        the freight agent, who confirms the booking."""
-        self.portal_requested_at = fields.Datetime.now()
+        """Booked by the customer from My Account: marked as a request, then
+        booked at once (and offered to the vendors) when the company accepts
+        online bookings by itself, the customer is not marked Check Bookings
+        and a rate prices the job; else the freight agent accepts or rejects
+        it."""
+        self.write({'portal_requested_at': fields.Datetime.now(), 'booking_rejection': False})
         for job in self:
-            job.message_post(body=_('Booking requested online by %s: confirm it.', self.env.user.name))
+            customer = job.partner_id.commercial_partner_id
+            if (job.company_id.freight_auto_accept_bookings and not customer.freight_check_bookings
+                    and not job.has_missing_rate):
+                job.message_post(body=_('Booked online by %s and accepted automatically.', self.env.user.name))
+                job.action_book()
+                continue
+            job.message_post(body=_('Booking requested online by %s: accept or reject it.', self.env.user.name))
             if job.user_id:
+                note = _('Container %s, booked online by the customer.', job.container_number)
+                if job.has_missing_rate:
+                    note += ' ' + _('No rate prices it (or its site is in a zone not serviced): price it first.')
                 job.activity_schedule(
-                    'mail.mail_activity_data_todo', user_id=job.user_id.id,
-                    summary=_('Confirm the online booking'),
-                    note=_('Container %s, booked online by the customer.', job.container_number))
+                    'aveenix_freight.mail_activity_type_freight_booking', user_id=job.user_id.id, note=note)
+
+    def _is_second_move(self):
+        """The second job of a both-legs cycle, which the customer books when
+        the container is ready."""
+        self.ensure_one()
+        return self.cycle_id.legs == 'both' and self == self.cycle_id.second_job_id
+
+    def action_reject_booking(self):
+        """Reject Booking: the customer's online booking, saying why."""
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Reject Booking'),
+            'res_model': 'freight.booking.reject',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_job_id': self.id},
+        }
+
+    def _reject_booking(self, reason):
+        """The customer's online booking is turned down, saying why (they see
+        it on the container and are told): a new container's job cancels its
+        cycle; a second move waits to be booked again."""
+        reason = (reason or '').strip()
+        if not reason:
+            raise UserError(_('Say why the booking is rejected.'))
+        for job in self:
+            if job.state != 'draft' or not job.portal_requested_at:
+                raise UserError(_('%s is not a booking waiting to be accepted.', job.name))
+            job.write({'booking_rejection': reason, 'portal_requested_at': False})
+            if job._is_second_move():
+                job.cycle_id.site_state = 'packing' if job.cycle_id.cycle_type == 'export' else 'devanning'
+            else:
+                job.cycle_id.action_cancel()
+            job.activity_feedback(['aveenix_freight.mail_activity_type_freight_booking'])
+            job.message_post(
+                body=_('Your booking of container %(container)s is rejected: %(reason)s',
+                       container=job.container_number, reason=reason),
+                partner_ids=job.partner_id.commercial_partner_id.ids,
+                message_type='comment', subtype_xmlid='mail.mt_comment')
+
+    def _customer_can_change(self):
+        """The customer changes or cancels its job from My Account until it
+        is picked up: a booking waiting to be accepted, or a booked job."""
+        self.ensure_one()
+        return self.cycle_id.state == 'open' and (
+            self.state == 'booked' or (self.state == 'draft' and bool(self.portal_requested_at)))
+
+    def _customer_update(self, vals):
+        """The customer's new job details (pickup time, references, weight,
+        instructions...); the agent and the job's vendor see what changed
+        (a weight or DG change prices the job again)."""
+        self.ensure_one()
+        if not self._customer_can_change():
+            raise UserError(_('%s can no longer be changed online.', self.name))
+        changed = {name: value for name, value in vals.items() if (self[name] or False) != (value or False)}
+        if not changed:
+            return changed
+        self.write(changed)
+        labels = ', '.join(self._fields[name]._description_string(self.env) for name in changed)
+        self.message_post(
+            body=_('Changed by the customer online: %s.', labels),
+            partner_ids=self.user_id.partner_id.ids if self.state == 'booked' else [],
+            subtype_xmlid='mail.mt_note')
+        if self.state == 'booked':
+            self._email_change(self.vendor_id, self.driver_id, _('The customer changed: %s.', labels))
+        return changed
+
+    def _customer_cancel(self):
+        """The customer cancels its job before it is picked up: a new
+        container's job cancels the cycle; a second move goes back to be
+        booked when the container is ready. The agent is told, and the
+        vendor no longer has the job to do."""
+        self.ensure_one()
+        if not self._customer_can_change():
+            raise UserError(_('%s can no longer be cancelled online.', self.name))
+        cycle = self.cycle_id
+        # Who had it to do, told before it goes.
+        runner = (self.driver_id or self.vendor_id) if self.state == 'booked' else self.env['res.partner']
+        vendor, driver = (self.vendor_id, self.driver_id) if self.state == 'booked' else (runner, runner)
+        if self._is_second_move():
+            self.write({'state': 'draft', 'portal_requested_at': False, 'driver_id': False,
+                        'broadcast': False, 'vendor_offered': False})
+            cycle.site_state = 'packing' if cycle.cycle_type == 'export' else 'devanning'
+        else:
+            cycle.action_cancel()
+        self.activity_feedback(['aveenix_freight.mail_activity_type_freight_booking'])
+        body = _('Cancelled by the customer online.')
+        if runner:
+            body += ' ' + _('%s had it to do: check they know.', runner.name)
+        self.message_post(body=body, partner_ids=self.user_id.partner_id.ids, subtype_xmlid='mail.mt_note')
+        self._email_change(vendor, driver, _('The customer cancelled this job.'))
 
     @api.depends('driver_id')
     def _compute_vehicles(self):
@@ -395,7 +573,7 @@ class FreightShipment(models.Model):
         """Shifts are kept in the company's timezone (else the user's)."""
         return pytz.timezone((self.company_id[:1] or self.env.company)._get_company_tz())
 
-    @api.depends('pickup_datetime', 'company_id.tz')
+    @api.depends('pickup_datetime', 'company_id.partner_id.tz')
     def _compute_pickup_shift(self):
         for job in self:
             if job.pickup_datetime:
@@ -476,12 +654,25 @@ class FreightShipment(models.Model):
         # Jobs with no driver stay offered or not, as they are.
         self.filtered('driver_id').broadcast = False
 
+    @api.depends('container_leg')
+    def _compute_container_leg_label(self):
+        labels = dict(self._fields['container_leg']._description_selection(self.env))
+        for job in self:
+            job.container_leg_label = labels.get(job.container_leg, '')
+
+    @api.depends('vendor_id', 'driver_id')
+    def _compute_vendor_offered(self):
+        # Jobs with no vendor or driver stay offered or not, as they are.
+        self.filtered(lambda job: job.vendor_id or job.driver_id).vendor_offered = False
+
     @api.model
     def _read_group_driver_ids(self, drivers, domain):
-        """On the dispatch board, a column for every driver, free ones too."""
+        """On the dispatch board, a column for each of our drivers, free ones
+        too (vendors' drivers only with jobs: their vendor dispatches them)."""
         if not self.env.context.get('freight_dispatch_board'):
             return drivers
-        return drivers | drivers.search([('freight_driver', '=', True)])
+        return drivers | drivers.search([
+            ('freight_driver', '=', True), ('commercial_partner_id.freight_vendor', '=', False)])
 
     @api.depends('invoice_ids', 'job_invoice_line_ids.move_id')
     def _compute_invoice_count(self):
@@ -543,6 +734,7 @@ class FreightShipment(models.Model):
         res = super().write(vals)
         if any(field in vals for field in _PRICING_FIELDS):
             self._update_charges()
+        jobs = self.filtered('cycle_id')
         if 'state' in vals:
             # Every status change becomes a milestone on the customer's
             # tracker, so the timeline never lags behind the backend.
@@ -550,6 +742,21 @@ class FreightShipment(models.Model):
             self._stamp_dispatch_times(vals['state'])
             if vals['state'] == 'delivered':
                 self.cycle_id._on_job_delivered()
+                jobs._email_customer('aveenix_freight.mail_template_freight_job_delivered')
+            elif vals['state'] == 'booked':
+                self._offer_to_vendors()
+                # Accepted: no longer a booking to accept or reject.
+                self.activity_feedback(['aveenix_freight.mail_activity_type_freight_booking'])
+                jobs._email_customer('aveenix_freight.mail_template_freight_job_booked')
+                jobs.filtered('vendor_id')._email_vendor_new()
+                jobs.filtered('driver_id')._email_driver()
+                return res
+        # A vendor given a booked job (not one it took), a driver dispatched.
+        booked = jobs.filtered(lambda job: job.state in DISPATCH_STATES)
+        if vals.get('vendor_id') and not self.env.context.get('freight_taken'):
+            booked.filtered(lambda job: job.state == 'booked')._email_vendor_new()
+        if vals.get('driver_id') and not self.env.context.get('freight_taken'):
+            booked._email_driver()
         return res
 
     def _stamp_dispatch_times(self, state):
@@ -744,6 +951,12 @@ class FreightShipment(models.Model):
             'job_id': self.id, 'driver_id': driver.id, 'assigned_at': self.driver_assigned_at, 'reason': reason,
         })
         self.driver_id = False
+        if self.vendor_id:
+            # The vendor dispatched them: back to it, in My Account > Jobs.
+            self.message_post(body=_('Rejected by %(driver)s: %(reason)s. Back to %(vendor)s to dispatch.',
+                                     driver=driver.name, reason=reason, vendor=self.vendor_id.name),
+                              subtype_xmlid='mail.mt_note')
+            return
         self.message_post(body=_('Rejected by %(driver)s: %(reason)s', driver=driver.name, reason=reason),
                           subtype_xmlid='mail.mt_note')
         if self.user_id:
@@ -757,113 +970,364 @@ class FreightShipment(models.Model):
         self.ensure_one()
         if not (self.broadcast and self.state == 'booked' and not self.driver_id):
             raise UserError(_('%s is no longer offered.', self.name))
-        self.write({'driver_id': driver.id, 'driver_accepted_at': fields.Datetime.now()})
+        self.with_context(freight_taken=True).write({'driver_id': driver.id, 'driver_accepted_at': fields.Datetime.now()})
+
+    # ── Vendors (My Account > Jobs) ──────────────────────────────────────
+    # A vendor's people run its jobs from My Account: they take the jobs
+    # offered to every vendor, dispatch their own drivers, trucks and
+    # trailers, set their prices and extras, or hand a job back. The portal
+    # checks the job is theirs, then calls these as sudo.
+
+    def _offer_to_vendors(self):
+        """Booked container jobs with no vendor or driver go to every vendor,
+        if there are any: the first to take one does it."""
+        jobs = self.filtered(lambda job: job.cycle_id and job.state == 'booked' and not job.vendor_offered
+                             and not job.vendor_id and not job.driver_id)
+        if jobs and self.env['res.partner'].sudo().search_count([('freight_vendor', '=', True)], limit=1):
+            jobs.vendor_offered = True
+            jobs._email_vendors_offer()
+
+    def action_offer_to_vendors(self):
+        """Offer to Vendors: booked container jobs with no vendor or driver,
+        shown to every vendor until one takes it."""
+        not_open = self.filtered(lambda s: not s.cycle_id or s.state != 'booked' or s.vendor_id or s.driver_id)
+        if not_open:
+            raise UserError(_(
+                'Only booked container jobs with no vendor or driver can be offered to vendors: %s.',
+                ', '.join(not_open.mapped('name'))))
+        self.vendor_offered = True
+        self._email_vendors_offer()
+
+    def _vendor_take(self, vendor):
+        """A vendor takes an offered job: it does it, at its rates (the job
+        is priced again), unless another vendor was quicker."""
+        self.ensure_one()
+        if not (self.vendor_offered and self.state == 'booked' and not self.vendor_id and not self.driver_id):
+            raise UserError(_('%s is no longer offered.', self.name))
+        self.with_context(freight_taken=True).vendor_id = vendor
+        self.message_post(body=_('Taken by %s.', vendor.name), subtype_xmlid='mail.mt_note')
+
+    def _vendor_reject(self, reason):
+        """The vendor hands its job back, saying why: its prices, extras and
+        driver go, and the job is offered to the other vendors (priced on
+        the master rate card until one takes it); the agent is told."""
+        self.ensure_one()
+        reason = (reason or '').strip()
+        if not reason:
+            raise ValidationError(_('Say why you cannot do this job.'))
+        if self.state != 'booked':
+            raise UserError(_('%(job)s is %(state)s now.', job=self.name, state=dict(SHIPMENT_STATES)[self.state]))
+        vendor = self.vendor_id
+        self.env['freight.job.rejection'].create({'job_id': self.id, 'vendor_id': vendor.id, 'reason': reason})
+        charges = self.charge_line_ids.with_context(freight_pricing=True)
+        charges.filtered('added_by_vendor').unlink()
+        charges.exists().write({'cost_is_manual': False})
+        vals = {'vendor_id': False, 'vendor_offered': True, 'vendor_changed_charges': False, 'broadcast': False}
+        if self.driver_id._freight_driver_vendor() == vendor:
+            vals['driver_id'] = False
+        self.write(vals)
+        self.message_post(
+            body=_('Rejected by %(vendor)s: %(reason)s. Offered to the other vendors.',
+                   vendor=vendor.name, reason=reason),
+            partner_ids=self.user_id.partner_id.ids, subtype_xmlid='mail.mt_note')
+        self._email_vendors_offer()
+
+    def _vendor_dispatch(self, driver, truck=None, trailer=None, instructions=None, offer=False):
+        """The vendor dispatches its job: one of its drivers, or offered to
+        all of them (offer, with no driver); its truck and trailer, else the
+        driver's; and its instructions to the driver."""
+        self.ensure_one()
+        vendor = self.vendor_id
+        if self.state not in DISPATCH_STATES:
+            raise UserError(_('%(job)s is %(state)s now.', job=self.name, state=dict(SHIPMENT_STATES)[self.state]))
+        if driver and driver._freight_driver_vendor() != vendor:
+            raise ValidationError(_('Choose one of your drivers.'))
+        vehicles = (truck or self.env['fleet.vehicle']) | (trailer or self.env['fleet.vehicle'])
+        if any(vehicle.freight_vendor_id != vendor for vehicle in vehicles):
+            raise ValidationError(_('Choose your own trucks and trailers.'))
+        vals = {'driver_instructions': instructions or False, 'broadcast': bool(offer and not driver)}
+        if driver != self.driver_id:
+            vals['driver_id'] = driver.id
+        self.write(vals)
+        # After the driver: theirs, unless chosen.
+        if truck:
+            self.truck_id = truck
+        if trailer:
+            self.trailer_id = trailer
+
+    def _vendor_step(self, step, cash=None):
+        """Picked Up or Delivered, by the vendor for its driver (one without
+        My Account, or who did not press it)."""
+        self.ensure_one()
+        if step not in ('picked_up', 'delivered'):
+            raise UserError(_('Unknown step.'))
+        if not self.driver_id:
+            raise ValidationError(_('Dispatch a driver first.'))
+        self._driver_step(step, cash=cash)
+
+    def _vendor_can_change_charges(self):
+        """Until the job is billed (or cancelled)."""
+        self.ensure_one()
+        return self.state != 'cancelled' and not self._open_invoices() and not self._open_invoices('vendor')
+
+    def _vendor_change_charges(self, costs=None, extra=None, remove=None):
+        """The vendor's prices on its job, {charge: its price} (the customer
+        pays it plus the markup); an extra (product, quantity, price or None
+        for its rate); the extras it added and removes. Noted on the job,
+        marked for us to check on the monthly invoice."""
+        self.ensure_one()
+        if not self._vendor_can_change_charges():
+            raise UserError(_('%s is invoiced: its charges can no longer change.', self.name))
+        currency = self.currency_id
+        changes = []
+        for charge, cost in (costs or {}).items():
+            if charge.shipment_id != self or cost < 0:
+                raise ValidationError(_('Prices are numbers, 0 or more.'))
+            if currency.compare_amounts(cost, charge.cost_unit):
+                changes.append(_('%(charge)s: %(old)s → %(new)s', charge=charge.name,
+                                 old=format_amount(self.env, charge.cost_unit, currency),
+                                 new=format_amount(self.env, cost, currency)))
+                charge.cost_unit = cost
+        for charge in remove or self.env['freight.shipment.charge']:
+            if charge.shipment_id != self or not charge.added_by_vendor:
+                raise ValidationError(_('You can only remove the extras you added.'))
+            changes.append(_('%s removed', charge.name))
+            charge.unlink()
+        if extra:
+            product, quantity, cost = extra
+            if product.freight_charge_type != 'extra' or quantity <= 0 or (cost is not None and cost < 0):
+                raise ValidationError(_('Choose an extra charge, a quantity above 0 and a price of 0 or more.'))
+            charge = self.env['freight.shipment.charge'].create({
+                'shipment_id': self.id, 'product_id': product.id, 'added_by_vendor': True,
+            })
+            charge.quantity = quantity
+            if cost is not None:
+                charge.cost_unit = cost
+            changes.append(_('%(charge)s added: %(quantity)s × %(price)s', charge=charge.name,
+                             quantity=quantity, price=format_amount(self.env, charge.cost_unit, currency)))
+        if changes:
+            self.vendor_changed_charges = True
+            self.message_post(
+                body=Markup('%s<ul>%s</ul>') % (
+                    _('%s changed its charges:', self.vendor_id.name),
+                    Markup().join(Markup('<li>%s</li>') % change for change in changes)),
+                subtype_xmlid='mail.mt_note')
+        return changes
+
+    def _vendor_cost_estimate(self, vendor):
+        """What the job would pay the vendor at its rates, as it would be
+        priced once the vendor takes it: shown on an offered job."""
+        self.ensure_one()
+        Card = self.env['freight.rate.card'].sudo()
+        master = Card._master(self.company_id)
+        card = Card._for_vendor(vendor, self.company_id)
+        pricing = (master, card, (card or master).markup_percent if (card or master) else 0.0)
+        costs = [vals['cost_unit'] * vals['quantity'] for vals in self._auto_charges(pricing).values()]
+        costs += [self._charge_values(charge.product_id, pricing=pricing)['cost_unit'] * charge.quantity
+                  for charge in self.charge_line_ids if not charge.is_auto]
+        return self.currency_id.round(sum(costs))
+
+    # ── Emails to the customer, the vendors and the drivers ──────────────
+    # From the job's templates, logged on the job as notes (followers are not
+    # copied), in the light layout: each says where in My Account to look.
+
+    def _email(self, template_xmlid, partners, **context):
+        """Email partners from the job with one of its templates, rendered
+        with the context given (the link to their page), its reports
+        attached (the proof of delivery)."""
+        partners = partners.filtered('email')
+        if not partners or self.env.context.get('freight_no_email'):
+            return
+        template = self.env.ref(template_xmlid).sudo().with_context(**context)
+        for job in self:
+            values = template._generate_template(
+                job.ids, ['subject', 'body_html', 'email_from', 'report_template_ids'])[job.id]
+            job.message_post(
+                body=values['body_html'], subject=values['subject'], email_from=values.get('email_from') or None,
+                partner_ids=partners.ids,
+                attachments=[(name, base64.b64decode(data)) for name, data in values.get('attachments', [])],
+                message_type='comment', subtype_xmlid='mail.mt_note',
+                email_layout_xmlid='mail.mail_notification_light')
+
+    def _portal_link(self, path):
+        self.ensure_one()
+        return '%s%s' % (self.get_base_url(), path)
+
+    def _email_customer(self, template_xmlid):
+        """Booked, delivered (with the proof of delivery): to the customer."""
+        for job in self:
+            job._email(template_xmlid, job.partner_id.commercial_partner_id,
+                       freight_link=job._portal_link('/my/freight/containers/%s' % job.cycle_id.id))
+
+    def _email_vendor_new(self):
+        """A new job for the vendor to dispatch."""
+        for job in self:
+            job._email('aveenix_freight.mail_template_freight_job_vendor_new', job.vendor_id,
+                       freight_link=job._portal_link('/my/freight/vendor/jobs/%s' % job.id))
+
+    def _email_vendors_offer(self):
+        """A job offered to every vendor (but the ones that handed it back)."""
+        vendors = self.env['res.partner'].sudo().search([('freight_vendor', '=', True)])
+        for job in self.filtered('vendor_offered'):
+            job._email('aveenix_freight.mail_template_freight_job_vendor_offer',
+                       vendors - job.rejection_ids.vendor_id,
+                       freight_link=job._portal_link('/my/freight/vendor/jobs/%s' % job.id))
+
+    def _email_driver(self):
+        """A job dispatched to the driver, with the instructions."""
+        for job in self:
+            job._email('aveenix_freight.mail_template_freight_job_dispatched', job.driver_id,
+                       freight_link=job._portal_link('/my/freight/jobs/%s' % job.id))
+
+    def _email_change(self, vendor, driver, change):
+        """The customer changed or cancelled the job: its vendor and driver
+        are told, each with the way to their page."""
+        self.ensure_one()
+        self._email('aveenix_freight.mail_template_freight_job_changed', vendor, freight_change=change,
+                    freight_link=self._portal_link('/my/freight/vendor/jobs/%s' % self.id))
+        self._email('aveenix_freight.mail_template_freight_job_changed', driver - vendor, freight_change=change,
+                    freight_link=self._portal_link('/my/freight/jobs/%s' % self.id))
+
+    # ── Proof of delivery ────────────────────────────────────────────────
+
+    def _driver_pod(self, name, signature):
+        """The driver's proof of delivery from My Jobs: who took the
+        container and their signature (base64 PNG); the job is delivered
+        with it, unless the driver still enters the cash collected."""
+        self.ensure_one()
+        name = (name or '').strip()[:64]
+        if self.state not in DRIVER_STEPS['delivered']:
+            raise UserError(_('%(job)s is %(state)s now.', job=self.name, state=dict(SHIPMENT_STATES)[self.state]))
+        if not (name and signature):
+            raise ValidationError(_('Ask who takes the container for their name and signature.'))
+        self.write({'pod_name': name, 'pod_signature': signature, 'pod_signed_at': fields.Datetime.now()})
+        self.message_post(body=_('Signed for by %s.', name), subtype_xmlid='mail.mt_note')
+        if not self.cash_to_collect:
+            self._driver_step('delivered')
 
     # ── Container job charges ────────────────────────────────────────────
 
+    def _container_size(self):
+        """'20' or '40', as the rate card prices it; False when not known."""
+        self.ensure_one()
+        return container_size(self.container_type)
+
     def _rating(self):
-        """What a rate card line is matched on (freight.rate.card.line _fits)."""
+        """What a charge is matched on (product.product _freight_fits)."""
         self.ensure_one()
         return {
-            'size': container_size(self.container_type),
-            'container_type': self.container_type,
+            'size': self._container_size(),
             'load': LEG_LOADS.get(self.container_leg),
+            'move_type': 'one_way' if self.cycle_id.legs == 'single' else 'two_way',
             'port': self.origin_port_id or self.destination_port_id,
-            'site': self.site_id,
+            'zone': self.site_id.freight_zone_id,
             'weight_kg': self.weight_kg,
+            'dangerous_goods': self.is_hazardous,
         }
 
-    def _rate_card(self):
-        """The rate card pricing this job, as it stands now (rate_card_id
-        shows it, but is not refreshed when a card is archived or made the
-        default)."""
+    def _pricing(self):
+        """(master card, vendor card, markup %): the master card's rows say
+        which charges the job has and price them when the vendor has no
+        price (or the job no vendor); the customer pays the price plus the
+        markup of the vendor's card, else the master's. Read as they stand
+        now (rate_card_id shows them, but is not refreshed when a card is
+        archived or made the master)."""
         self.ensure_one()
-        return self.env['freight.rate.card']._for_partner(self.partner_id, self.company_id)
+        Card = self.env['freight.rate.card'].sudo()
+        master = Card._master(self.company_id)
+        vendor_card = Card._for_vendor(self.vendor_id, self.company_id) if self.vendor_id else Card
+        card = vendor_card or master
+        return master, vendor_card, card.markup_percent if card else 0.0
 
-    def _charge_price(self, product):
-        """Quantity and unit price of a charge on this job: the rate card's,
-        else the product's price for one."""
+    def _retail(self, cost, pricing=None):
+        """The customer price of a vendor price: plus the markup."""
         self.ensure_one()
-        rating = self._rating()
-        card = self._rate_card()
-        line = card._find_line(rating, product=product) if card else False
-        if line:
-            return line._quantity(rating), line.price
-        return 1.0, product.lst_price
+        markup = (pricing or self._pricing())[2]
+        return self.currency_id.round(cost * (1 + markup / 100))
 
-    def _auto_charges(self):
-        """The charges that follow from the job, by key: the cartage, the
-        rate card's surcharges that fit it, the single leg charge on a
-        single-leg cycle and the auto fees of its depot or port."""
+    def _charge_values(self, product, line=None, pricing=None):
+        """Description, quantity, vendor price and customer price of a charge
+        on this job. The vendor price is the vendor card's for the job's
+        container size, else the master card's (`line`, the master row);
+        the customer price adds the markup. A charge on neither card costs
+        its product's cost and is sold at its sales price."""
         self.ensure_one()
-        rating = self._rating()
-        card = self._rate_card()
-        charges = {}
-
-        def rated(key, charge_type, default_xmlid, sequence):
-            line = card._find_line(rating, charge_type=charge_type) if card else False
-            product = line.product_id if line else self.env.ref(default_xmlid)
-            details = ', '.join(filter(None, [
-                dict(self._fields['container_type']._description_selection(self.env)).get(self.container_type),
-                dict(self.env['freight.rate.card.line']._fields['container_load']._description_selection(
-                    self.env)).get(rating['load']),
-            ]))
-            charges[key] = {
-                'sequence': sequence,
-                'product_id': product.id,
-                'name': '%s (%s)' % (product.name, details) if details else product.name,
-                'quantity': line._quantity(rating) if line else 1.0,
-                'price_unit': line.price if line else product.lst_price,
-            }
-
-        rated('cartage', 'cartage', 'aveenix_freight.product_freight_cartage', 1)
-        if self.cycle_id.legs == 'single':
-            rated('single_leg', 'single_leg', 'aveenix_freight.product_freight_single_leg', 2)
-        surcharges = card.line_ids.product_id.filtered(lambda p: p.freight_charge_type == 'surcharge')
-        for product in surcharges:
-            line = card._find_line(rating, product=product)
-            if line:
-                charges['surcharge:%s' % product.id] = {
-                    'sequence': 3,
-                    'product_id': product.id,
-                    'name': product.name,
-                    'quantity': line._quantity(rating),
-                    'price_unit': line.price,
-                }
-        booking_fee = self.env.ref('aveenix_freight.product_freight_booking_fee')
-        fees = (self.origin_port_id | self.destination_port_id).fee_ids.filtered(
-            lambda fee: fee.auto_apply and fee.company_id == self.company_id)
-        for fee in fees:
-            charges['fee:%s' % fee.id] = {
-                'sequence': 4,
-                'product_id': booking_fee.id,
-                'port_fee_id': fee.id,
-                'name': fee.name,
+        pricing = pricing or self._pricing()
+        master, vendor_card, _markup = pricing
+        size = self._container_size()
+        Line = self.env['freight.rate.card.line']
+        if line is None:
+            line = master._line_for(product) if master else Line
+        vendor_line = vendor_card._line_for(product) if vendor_card else Line
+        cost = (vendor_line._price(size) if vendor_line else 0.0) or (line._price(size) if line else 0.0)
+        if not cost:
+            return {
+                'name': product._freight_description(size if product.freight_charge_type == 'cartage' else False),
                 'quantity': 1.0,
-                'price_unit': fee.amount,
+                'cost_unit': product.standard_price,
+                'price_unit': product.lst_price,
+            }
+        return {
+            'name': (line or vendor_line)._charge_description(size),
+            'quantity': product._freight_quantity(self._rating()),
+            'cost_unit': cost,
+            'price_unit': self._retail(cost, pricing),
+        }
+
+    def _auto_charges(self, pricing=None):
+        """The charges that follow from the job, by key: its cartage (the
+        master card's cartage row that fits it most closely), and the
+        surcharges and booking fees of the master card that apply to it by
+        themselves (overweight, zone, dangerous goods, single leg, the VBS
+        fees of its depot or port...)."""
+        self.ensure_one()
+        pricing = pricing or self._pricing()
+        card = pricing[0]
+        rating = self._rating()
+        Line = self.env['freight.rate.card.line']
+        cartage = card._cartage_line(rating) if card else Line
+        product = cartage.product_id or self.env.ref('aveenix_freight.product_freight_cartage')
+        charges = {'cartage': {'sequence': 1, 'product_id': product.id,
+                               **self._charge_values(product, cartage, pricing)}}
+        for line in card._auto_lines(rating) if card else Line:
+            charges['charge:%s' % line.product_id.id] = {
+                'sequence': 2 if line.charge_type == 'surcharge' else 3,
+                'product_id': line.product_id.id,
+                **self._charge_values(line.product_id, line, pricing),
             }
         return charges
 
     def _update_charges(self):
-        """Price the charges that follow from these container jobs (see
-        _auto_charges). A price set by hand stays, a charge that no longer
-        applies goes, and the charges the agent added are left as they are."""
+        """Price the charges of these container jobs: the ones that follow
+        from the job (see _auto_charges) are added, priced or removed; the
+        ones the agent added keep their description and quantity, and are
+        priced again. A customer price set by hand stays as it is; a vendor
+        price set by hand stays, the customer price following it."""
         Charge = self.env['freight.shipment.charge'].with_context(freight_pricing=True)
         for job in self.filtered(lambda s: s.cycle_id and s.state != 'cancelled'):
-            wanted = job._auto_charges()
-            for charge in job.charge_line_ids.filtered('is_auto').with_context(freight_pricing=True):
-                vals = wanted.pop(charge.auto_key, None)
-                if vals is None:
-                    charge.unlink()
-                elif not charge.price_is_manual:
-                    charge.write(vals)
+            pricing = job._pricing()
+            wanted = job._auto_charges(pricing)
+            for charge in job.charge_line_ids.with_context(freight_pricing=True):
+                if charge.is_auto:
+                    vals = wanted.pop(charge.auto_key, None)
+                    if vals is None:
+                        charge.unlink()
+                        continue
+                else:
+                    vals = {key: value for key, value in job._charge_values(charge.product_id, pricing=pricing).items()
+                            if key in ('cost_unit', 'price_unit')}
+                if charge.price_is_manual:
+                    continue
+                if charge.cost_is_manual:
+                    vals = dict(vals, cost_unit=charge.cost_unit, price_unit=job._retail(charge.cost_unit, pricing))
+                charge.write(vals)
             Charge.create([
                 {**vals, 'shipment_id': job.id, 'is_auto': True, 'auto_key': key}
                 for key, vals in wanted.items()
             ])
 
     def action_update_charges(self):
-        """Update Charges: price the job again, e.g. after its rate card changed."""
+        """Update Charges: price the job again, e.g. after its rates or markup changed."""
         self._update_charges()
 
     # ── Invoicing ────────────────────────────────────────────────────────
@@ -894,9 +1358,11 @@ class FreightShipment(models.Model):
         invoice billing its charges."""
         return self.invoice_ids | self.job_invoice_line_ids.move_id
 
-    def _open_invoices(self):
-        """Invoices that still bill the customer: not cancelled or reversed."""
-        return self._invoices().filtered(lambda m: m.state != 'cancel' and m.payment_state != 'reversed')
+    def _open_invoices(self, kind='customer'):
+        """Invoices that still bill the customer (vendor bills that still pay
+        the vendor, for kind 'vendor'): not cancelled or reversed."""
+        moves = self._invoices() if kind == 'customer' else self.bill_line_ids.move_id
+        return moves.filtered(lambda m: m.state != 'cancel' and m.payment_state != 'reversed')
 
     def _create_invoice(self):
         """Invoice the freight charges, once."""

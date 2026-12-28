@@ -439,6 +439,18 @@
                                                t-attf-class="form-control #{'is-invalid' if errors.get('container_qty') else ''}"/>
                                         <div class="invalid-feedback" t-out="errors.get('container_qty')"/>
                                     </div>
+                                    <div class="avf-field avf-cartage-only">
+                                        <label for="avf_szip">Site postcode</label>
+                                        <input id="avf_szip" type="text" name="site_zip" class="form-control" maxlength="16"
+                                               placeholder="Where the containers go to or come from" t-att-value="form.get('site_zip')"/>
+                                    </div>
+                                    <div class="avf-field avf-cartage-only">
+                                        <label for="avf_legs">Moves</label>
+                                        <select id="avf_legs" name="cartage_legs" class="form-select">
+                                            <option value="both" t-att-selected="form.get('cartage_legs') != 'single' or None">Both ways: we bring it and take it away</option>
+                                            <option value="single" t-att-selected="form.get('cartage_legs') == 'single' or None">One way</option>
+                                        </select>
+                                    </div>
                                     <div class="avf-field">
                                         <label for="avf_pkg">Packages</label>
                                         <input id="avf_pkg" type="number" min="0" step="1" name="packages" t-att-value="form.get('packages')"

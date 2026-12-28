@@ -3,10 +3,11 @@ import io
 from datetime import date, datetime
 
 import openpyxl
+from freezegun import freeze_time
 
 from odoo import Command
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
-from odoo.tests import tagged
+from odoo.tests import Form, tagged
 from odoo.tools import format_date
 
 
@@ -33,7 +34,8 @@ class TestFreightMonthlyInvoice(AccountTestInvoicingCommon):
         cls.congestion = ref('aveenix_freight.product_freight_congestion')
         for product in cls.cartage | cls.futile_trip | cls.faf | cls.congestion:
             product.taxes_id = [Command.set(gst.ids)]
-        ref('aveenix_freight.product_freight_booking_fee').taxes_id = [Command.set(no_gst.ids)]
+        # Congestion on the moves only, FAF on the futile trip too.
+        cls.futile_trip.freight_congestion = False
 
         country = cls.env.company.account_fiscal_country_id
         Port = cls.env['freight.port']
@@ -41,12 +43,16 @@ class TestFreightMonthlyInvoice(AccountTestInvoicingCommon):
             'name': 'Metro Depot', 'code': 'MDEPOT', 'port_type': 'depot', 'country_id': country.id})
         cls.port = Port.create({'name': 'City Port', 'code': 'MPORT', 'port_type': 'sea', 'country_id': country.id})
         # An admin fee: no FAF or congestion on it.
-        cls.env['freight.port.fee'].create({'port_id': cls.depot.id, 'name': 'VBS Fee', 'amount': 28.5})
+        vbs_fee = cls.env['product.product'].create({
+            'name': 'VBS Fee', 'type': 'service', 'freight_charge_type': 'booking_fee',
+            'freight_port_ids': [Command.set(cls.depot.ids)], 'taxes_id': [Command.set(no_gst.ids)],
+        })
         cls.env['freight.rate.card'].create({
             'name': 'Standard', 'is_default': True,
             'line_ids': [
-                Command.create({'product_id': cls.cartage.id, 'container_load': 'empty', 'price': 100}),
-                Command.create({'product_id': cls.futile_trip.id, 'price': 125}),
+                Command.create({'product_id': cls.cartage.id, 'price_20': 100, 'price_40': 100}),
+                Command.create({'product_id': cls.futile_trip.id, 'price_20': 125, 'price_40': 125}),
+                Command.create({'product_id': vbs_fee.id, 'price_20': 28.5, 'price_40': 28.5}),
             ],
         })
         Rate = cls.env['freight.surcharge.rate']
@@ -121,17 +127,18 @@ class TestFreightMonthlyInvoice(AccountTestInvoicingCommon):
         self.assertEqual(lines.freight_job_id, kiwi_1 | kiwi_2)
         self.assertEqual(lines[0].freight_job_id, kiwi_1)
         self.assertEqual(lines[-2:].mapped('freight_surcharge'), [True, True])
-        # The PDF shows each line's date (in Auckland), job and container.
+        # The PDF's job details show each line's date (in Auckland), job and container.
         self.assertEqual(lines[0]._freight_job_columns(),
                          (format_date(self.env, date(2026, 12, 1)), kiwi_1.name, 'CMAU1000001'))
         html = str(self.env['ir.actions.report']._render_qweb_html('account.report_invoice', invoice.ids)[0])
+        self.assertIn('Job Details', html)
         self.assertIn('Container #', html)
         self.assertIn('CMAU1000002', html)
-        # Truck movements: 100 + 100 + 125 (the futile trip), not the 2 VBS fees.
-        self.assertEqual(self._surcharges(invoice), {self.faf: 97.5, self.congestion: 32.5})
-        self.assertAlmostEqual(invoice.amount_untaxed, 100 + 28.5 + 100 + 28.5 + 125 + 97.5 + 32.5)
+        # FAF on 100 + 100 + 125 (the futile trip), congestion on the 2 moves; not on the 2 VBS fees.
+        self.assertEqual(self._surcharges(invoice), {self.faf: 97.5, self.congestion: 20.0})
+        self.assertAlmostEqual(invoice.amount_untaxed, 100 + 28.5 + 100 + 28.5 + 125 + 97.5 + 20)
         # 15% GST, rounded line by line.
-        self.assertAlmostEqual(invoice.amount_tax, (100 + 100 + 125 + 97.5 + 32.5) * 0.15, delta=0.02)
+        self.assertAlmostEqual(invoice.amount_tax, (100 + 100 + 125 + 97.5 + 20) * 0.15, delta=0.02)
 
         # Invoiced jobs are not offered again; posted, the job shows it.
         self.assertFalse(self._wizard().job_ids)
@@ -141,6 +148,126 @@ class TestFreightMonthlyInvoice(AccountTestInvoicingCommon):
         # A cancelled invoice gives its jobs back.
         tasman.job_invoice_line_ids.move_id.button_cancel()
         self.assertEqual(self._wizard().job_ids, tasman)
+
+    def test_summary_invoice(self):
+        """The PDF sums each charge up, the job details follow."""
+        first = self._job(self.kiwi, 'CMAU1000001', datetime(2026, 12, 2, 2, 0))
+        second = self._job(self.kiwi, 'CMAU1000002', datetime(2026, 12, 3, 2, 0), extra=self.futile_trip)
+        invoice = self._invoice(first, second)
+        invoice.invoice_line_ids = [Command.create({'display_type': 'line_note', 'name': 'Thank you', 'sequence': 999999})]
+        rows = invoice._freight_summary_lines()
+        products = [row for row in rows if row['display_type'] == 'product']
+        cartage_name = first.charge_line_ids.filtered(lambda charge: charge.product_id == self.cartage).name
+        cartage = next(row for row in products if row['name'] == cartage_name)
+        self.assertEqual((cartage['quantity'], cartage['price_unit'], cartage['price_subtotal']), (2, 100, 200))
+        self.assertEqual(cartage['taxes'], 'GST 15%')
+        # Cartage, VBS fee (2 each), the futile trip, then FAF and congestion: one row each.
+        self.assertEqual([row['quantity'] for row in products], [2, 2, 1, 1, 1])
+        self.assertTrue(products[-2]['name'].startswith(self.faf.name))
+        self.assertAlmostEqual(sum(row['price_subtotal'] for row in products), invoice.amount_untaxed)
+        self.assertEqual(rows[-1], {'display_type': 'line_note', 'name': 'Thank you'})
+        details = invoice._freight_detail_rows()
+        self.assertEqual(len(details), len(first.charge_line_ids) + len(second.charge_line_ids))
+        self.assertEqual(details[0][0][1:], (first.name, 'CMAU1000001'))
+        self.assertEqual(details[-1][0][2], 'CMAU1000002')
+        html = str(self.env['ir.actions.report']._render_qweb_html('account.report_invoice', invoice.ids)[0])
+        # Once in the summary, once per job in the details.
+        self.assertEqual(html.count(cartage_name), 3)
+        self.assertIn('2 container jobs', html)
+
+    def test_monthly_run(self):
+        """On the 1st the system drafts the month before's invoices, with
+        a to-do for whoever checks and sends each."""
+        ref = self.env.ref
+        self.env.company.tz = 'Pacific/Auckland'
+        salesperson = self.env['res.users'].create({
+            'name': 'Mere Sales', 'login': 'freight_salesperson',
+            'group_ids': [Command.set((ref('aveenix_freight.group_freight_user')
+                                       | ref('account.group_account_invoice')).ids)],
+        })
+        self.kiwi.user_id = salesperson
+        # 31 Dec 23:00 in Auckland, and a November job never invoiced.
+        december = self._job(self.kiwi, 'CMAU1000001', datetime(2026, 12, 31, 10, 0))
+        november = self._job(self.kiwi, 'CMAU1000002', datetime(2026, 11, 20, 2, 0))
+        # 1 Jan 01:00 in Auckland: January's.
+        january = self._job(self.kiwi, 'CMAU1000003', datetime(2026, 12, 31, 12, 0))
+        tasman = self._job(self.tasman, 'CMAU1000004', datetime(2026, 12, 15, 2, 0))
+        monthly_run = self.env['freight.monthly.invoice'].with_user(ref('base.user_root'))._cron_invoice_last_month
+        # 1 Jan 11:00 UTC: 2 Jan in Auckland, the cron's time.
+        with freeze_time(datetime(2027, 1, 1, 11, 0)):
+            monthly_run()
+        invoice = december.job_invoice_line_ids.move_id
+        self.assertEqual(invoice.freight_job_ids, november | december)
+        self.assertFalse(january.job_invoice_line_ids)
+        self.assertEqual(invoice.state, 'draft')
+        self.assertEqual(invoice.invoice_date, date(2026, 12, 31))
+        self.assertIn(format_date(self.env, date(2026, 11, 20)), str(invoice.narration))
+        self.assertEqual(invoice.invoice_user_id, salesperson)
+        self.assertEqual(self._surcharges(invoice), {self.faf: 60.0, self.congestion: 20.0})
+        self.assertEqual(invoice.activity_ids.activity_type_id,
+                         ref('aveenix_freight.mail_activity_type_freight_invoice_check'))
+        self.assertEqual(invoice.activity_ids.user_id, salesperson)
+        # No salesperson: the job's agent, not OdooBot.
+        tasman_invoice = tasman.job_invoice_line_ids.move_id
+        self.assertEqual(tasman_invoice.invoice_user_id, self.env.user)
+        self.assertEqual(tasman_invoice.activity_ids.user_id, self.env.user)
+        # Run again: nothing new.
+        with freeze_time(datetime(2027, 1, 1, 12, 0)):
+            monthly_run()
+        self.assertEqual(self.env['account.move'].search_count([('line_ids.freight_job_id', '!=', False)]), 2)
+
+    def test_confirm_and_send(self):
+        self.kiwi.email = 'accounts@kiwi.example.com'
+        kiwi_job = self._job(self.kiwi, 'CMAU1000001', datetime(2026, 12, 2, 2, 0))
+        tasman_job = self._job(self.tasman, 'CMAU1000002', datetime(2026, 12, 3, 2, 0))
+        self._wizard().action_create_invoices()
+        kiwi_invoice = kiwi_job.job_invoice_line_ids.move_id
+        tasman_invoice = tasman_job.job_invoice_line_ids.move_id
+        kiwi_invoice.activity_schedule('aveenix_freight.mail_activity_type_freight_invoice_check',
+                                       user_id=self.env.user.id)
+        action = (kiwi_invoice | tasman_invoice).action_freight_confirm_send()
+        self.assertEqual((kiwi_invoice | tasman_invoice).mapped('state'), ['posted', 'posted'])
+        self.assertFalse(kiwi_invoice.activity_ids)
+        # Tasman has no email address: confirmed, not sent, and said so.
+        self.assertTrue(kiwi_invoice.sending_data)
+        self.assertFalse(tasman_invoice.sending_data)
+        self.assertEqual(action['params']['type'], 'warning')
+        self.assertIn(tasman_invoice.name, action['params']['message'])
+
+        details = kiwi_invoice.freight_job_details_id
+        self.assertEqual(details.name, 'Job Details %s.xlsx' % kiwi_invoice.name.replace('/', '-'))
+        sheet = openpyxl.load_workbook(io.BytesIO(details.raw)).active
+        self.assertIn('CMAU1000001', [cell for row in sheet.iter_rows(values_only=True) for cell in row])
+        self.assertIn(details, self.env['account.move.send']._get_invoice_extra_attachments(kiwi_invoice))
+        # What the background sending does: the email has the PDF and the Excel.
+        self.env['account.move.send']._generate_and_send_invoices(kiwi_invoice, from_cron=True)
+        self.assertFalse(kiwi_invoice.sending_data)
+        sent = kiwi_invoice.message_ids.filtered('attachment_ids')[:1]
+        self.assertIn(details.name, sent.attachment_ids.mapped('name'))
+        self.assertTrue(any(name.endswith('.pdf') for name in sent.attachment_ids.mapped('name')))
+        # Reset and confirmed again: the Excel is made again, not doubled.
+        kiwi_invoice.button_draft()
+        kiwi_invoice.action_post()
+        self.assertNotEqual(kiwi_invoice.freight_job_details_id, details)
+        self.assertFalse(details.exists())
+
+    def test_invoice_form_without_freight_access(self):
+        """An accountant who does not work in Freight opens and saves invoices,
+        monthly container invoices too."""
+        job = self._job(self.kiwi, 'CMAU1000001', datetime(2026, 12, 2, 2, 0))
+        invoice = self._invoice(job)
+        accountant = self.env['res.users'].create({
+            'name': 'Accountant', 'login': 'freight_accountant',
+            'group_ids': [Command.set(self.env.ref('account.group_account_invoice').ids)],
+        })
+        with Form(invoice.with_user(accountant)) as form:
+            form.narration = 'Checked'
+        self.assertTrue(invoice.with_user(accountant).freight_has_jobs)
+        with Form(self.env['account.move'].with_user(accountant).with_context(default_move_type='out_invoice')) as form:
+            form.partner_id = self.tasman
+            with form.invoice_line_ids.new() as line:
+                line.name = 'Consulting'
+                line.price_unit = 10
 
     def test_surcharges_follow_invoice_date(self):
         job = self._job(self.kiwi, 'CMAU1000001', datetime(2026, 12, 2, 2, 0))
@@ -180,7 +307,7 @@ class TestFreightMonthlyInvoice(AccountTestInvoicingCommon):
         sheet = openpyxl.load_workbook(io.BytesIO(invoice._freight_job_details_xlsx())).active
         rows = list(sheet.iter_rows(values_only=True))
         header = rows[4]
-        cartage = next(row for row in rows[5:] if row[header.index('Charge')].startswith('Container Cartage'))
+        cartage = next(row for row in rows[5:] if row[header.index('Charge')] == '40FT Container Cartage')
         self.assertEqual(cartage[header.index('Container #')], 'CMAU1000001')
         self.assertEqual(cartage[header.index('Job Number')], job.name)
         self.assertEqual(cartage[header.index('Driver')], 'Sam Taylor')

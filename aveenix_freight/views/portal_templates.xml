@@ -15,6 +15,14 @@
                 <t t-set="placeholder_count" t-value="'freight_driver_job_count'"/>
                 <t t-set="config_card" t-value="request.env.user.partner_id.freight_driver"/>
             </t>
+            <!-- Vendors only: their prices for container jobs. -->
+            <t t-call="portal.portal_docs_entry">
+                <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
+                <t t-set="title">My Rates</t>
+                <t t-set="text">Your prices for container jobs, sent to us for approval</t>
+                <t t-set="url" t-value="'/my/freight/rates'"/>
+                <t t-set="config_card" t-value="request.env.user.partner_id.commercial_partner_id.freight_vendor and not request.env.user.partner_id.freight_driver"/>
+            </t>
             <t t-call="portal.portal_docs_entry">
                 <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
                 <t t-set="title">Freight Quotes</t>
@@ -30,14 +38,14 @@
                 <t t-set="placeholder_count" t-value="'freight_shipment_count'"/>
             </t>
             <!-- Shown to customers before their first container too: their way to book it.
-                 Not to drivers. -->
+                 Not to drivers or vendors. -->
             <t t-call="portal.portal_docs_entry">
                 <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
                 <t t-set="title">Containers</t>
                 <t t-set="text">Book container jobs, and follow where your containers are</t>
                 <t t-set="url" t-value="'/my/freight/containers'"/>
                 <t t-set="placeholder_count" t-value="'freight_container_count'"/>
-                <t t-set="config_card" t-value="not request.env.user.partner_id.freight_driver"/>
+                <t t-set="config_card" t-value="not request.env.user.partner_id.freight_driver and not request.env.user.partner_id.commercial_partner_id.freight_vendor"/>
             </t>
         </div>
     </template>
@@ -54,6 +62,10 @@
             <li t-if="page_name in ('freight_container', 'freight_container_book')" class="breadcrumb-item"><a href="/my/freight/containers">Containers</a></li>
             <li t-if="page_name == 'freight_container'" class="breadcrumb-item" t-out="cycle.name"/>
             <li t-if="page_name == 'freight_container_book'" class="breadcrumb-item">Book a Container Job</li>
+            <li t-if="page_name == 'freight_job_edit'" class="breadcrumb-item"><a href="/my/freight/containers">Containers</a></li>
+            <li t-if="page_name == 'freight_job_edit'" class="breadcrumb-item"><a t-attf-href="/my/freight/containers/#{cycle.id}" t-out="cycle.name"/></li>
+            <li t-if="page_name == 'freight_job_edit'" class="breadcrumb-item">Change</li>
+            <li t-if="page_name == 'freight_rates'" class="breadcrumb-item">My Rates</li>
             <li t-if="page_name == 'freight_jobs'" class="breadcrumb-item">My Jobs</li>
             <li t-if="page_name == 'freight_job'" class="breadcrumb-item"><a href="/my/freight/jobs">My Jobs</a></li>
             <li t-if="page_name == 'freight_job'" class="breadcrumb-item" t-out="job.container_number"/>
@@ -111,7 +123,7 @@
                 </thead>
                 <tr t-foreach="shipments" t-as="s">
                     <td><a t-att-href="s.get_portal_url()" t-out="s.name"/></td>
-                    <td t-out="s.tracking_number"/>
+                    <td><t t-out="s.tracking_number"/></td>
                     <td><t t-out="s.origin_port_id.display_name or s.origin_address"/> → <t t-out="s.destination_port_id.display_name or s.destination_address"/></td>
                     <td><span t-field="s.eta"/></td>
                     <td class="text-center"><span class="badge rounded-pill text-bg-light" t-out="state_labels[s.state]"/></td>
@@ -165,8 +177,8 @@
                         Our freight team is preparing your price. You will see it here, and we will email you.
                     </div>
                     <div t-elif="quote.state == 'won' and quote.is_container_cartage" class="alert alert-success">
-                        <t t-if="request.env.user._is_public()">We are setting up your account. Then you book each
-                            container, with its container number, from My Account → Containers.</t>
+                        <t t-if="request.env.user._is_public()">We have emailed you a link to set up My Account. Then
+                            you book each container, with its container number, from My Account → Containers.</t>
                         <t t-else="">Book each container, with its container number:
                             <a href="/my/freight/containers/book">Book a container job</a>.</t>
                         <div class="small mt-1">Containers booked: <t t-out="quote.cycle_count"/> of <t t-out="quote.container_qty"/></div>
@@ -352,7 +364,7 @@
                 <span><i class="fa fa-money"/> Cash with you, to hand in</span>
                 <strong t-out="cash_held" t-options="{'widget': 'monetary', 'display_currency': cash_currency}"/>
             </div>
-            <div t-if="message == 'rejected'" class="alert alert-info">Job rejected: the office will find another driver.</div>
+            <div t-if="message == 'rejected'" class="alert alert-info">Job rejected: it goes back to be dispatched to another driver.</div>
             <div t-if="message == 'gone'" class="alert alert-warning">That job is no longer offered: another driver took it.</div>
             <t t-if="filterby == 'rejected'">
                 <div t-if="not records" class="alert alert-info">You have not rejected any job.</div>
@@ -383,6 +395,129 @@
         </t>
     </template>
 
+    <!-- My Rates: a vendor's prices for the master rate card's rows, the
+         master's beside them; saved, then sent for approval. -->
+    <template id="portal_vendor_rates" name="My Rates">
+        <t t-call="portal.portal_layout">
+            <t t-set="breadcrumbs_searchbar" t-value="True"/>
+            <t t-call="portal.portal_searchbar">
+                <t t-set="title">My Rates</t>
+            </t>
+            <div t-if="message == 'saved'" class="alert alert-success">Saved. Send your new prices for approval when they are ready.</div>
+            <div t-if="message == 'sent'" class="alert alert-success">Sent for approval: we will let you know.</div>
+            <div t-if="message == 'nothing'" class="alert alert-info">There are no new prices to send.</div>
+            <div t-if="message == 'invalid'" class="alert alert-warning">Prices are numbers, 0 or more. Nothing was saved.</div>
+            <div t-if="not master" class="alert alert-info">There are no rates to price yet.</div>
+            <t t-else="">
+                <div t-if="card.state == 'submitted'" class="alert alert-info">
+                    Your new prices are waiting for our approval. Until then your approved prices apply.
+                </div>
+                <div t-elif="card.state == 'draft'" class="alert alert-warning">
+                    You have new prices not sent for approval yet.
+                    <div t-if="card.review_note" class="mt-2"><strong>Our note:</strong> <span t-out="card.review_note"/></div>
+                </div>
+                <p class="text-muted">
+                    Your price for each charge, per 20FT and 40FT container. Left empty, the standard price
+                    beside it applies. New prices apply to your jobs once we approve them.
+                    <a t-if="card" href="/my/freight/rates/pdf"><i class="fa fa-file-pdf-o"/> Your approved rates (PDF)</a>
+                </p>
+                <form action="/my/freight/rates/save" method="post">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <t t-call="portal.portal_table">
+                        <thead>
+                            <tr>
+                                <th>Charge</th>
+                                <th class="text-end">Standard 20FT</th>
+                                <th>Your 20FT</th>
+                                <th class="text-end">Standard 40FT</th>
+                                <th>Your 40FT</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="rows" t-as="row" t-att-class="'table-warning' if row['own'].has_change else None">
+                                <t t-set="line" t-value="row['line']"/>
+                                <!-- The whole name: the portal table cuts cells short otherwise. -->
+                                <td style="white-space: normal; max-width: none;">
+                                    <span t-out="line.product_id.name"/>
+                                    <div t-if="line.basis != 'container'" class="small text-muted" t-field="line.basis"/>
+                                </td>
+                                <t t-foreach="('20', '40')" t-as="size">
+                                    <t t-set="standard" t-value="line.price_20 if size == '20' else line.price_40"/>
+                                    <t t-set="value" t-value="row['value_20'] if size == '20' else row['value_40']"/>
+                                    <td class="text-end text-muted">
+                                        <span t-if="standard" t-out="standard" t-options="{'widget': 'monetary', 'display_currency': master.currency_id}"/>
+                                        <span t-else="">-</span>
+                                    </td>
+                                    <td style="width: 9rem; min-width: 7rem;">
+                                        <input t-if="standard" type="number" min="0" step="0.01" class="form-control form-control-sm"
+                                               t-attf-name="p#{size}_#{line.product_id.id}" t-att-value="'%.2f' % value if value else None"
+                                               t-att-placeholder="'%.2f' % standard"/>
+                                    </td>
+                                </t>
+                            </tr>
+                        </tbody>
+                    </t>
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <button type="submit" class="btn btn-secondary">Save</button>
+                        <button type="submit" name="submit" value="1" class="btn btn-primary">Save and Send for Approval</button>
+                    </div>
+                </form>
+            </t>
+        </t>
+    </template>
+
+    <!-- A container job's details, as the driver and the vendor need them:
+         where from and to, the instructions, the references. -->
+    <template id="portal_job_details" name="Container Job Details">
+        <div t-if="job.site_hs_instructions" class="alert alert-warning">
+            <strong>H&amp;S Instructions</strong>
+            <div t-field="job.site_hs_instructions"/>
+        </div>
+        <div t-if="job.driver_instructions" class="alert alert-info">
+            <strong>Driver Instructions</strong>
+            <div t-field="job.driver_instructions"/>
+        </div>
+        <div class="row g-4">
+            <div class="col-md-6">
+                <h5>Pickup</h5>
+                <dl class="row mb-0">
+                    <dt class="col-5">From</dt><dd class="col-7" t-out="job.origin_address or '—'"/>
+                    <t t-if="job.pickup_datetime"><dt class="col-5">Pickup Date / Time</dt><dd class="col-7"><span t-field="job.pickup_datetime" t-options="{'widget': 'datetime', 'hide_seconds': True}"/></dd></t>
+                    <t t-if="job.last_free_day"><dt class="col-5">Last Free Day</dt><dd class="col-7"><span t-field="job.last_free_day"/></dd></t>
+                    <t t-if="job.booking_number"><dt class="col-5">Booking #</dt><dd class="col-7" t-out="job.booking_number"/></t>
+                    <t t-if="job.release_number"><dt class="col-5">Release #</dt><dd class="col-7" t-out="job.release_number"/></t>
+                    <t t-if="job.entry_number"><dt class="col-5">Entry #</dt><dd class="col-7" t-out="job.entry_number"/></t>
+                    <t t-if="job.express_pin"><dt class="col-5">Express PIN #</dt><dd class="col-7" t-out="job.express_pin"/></t>
+                    <t t-if="job.random_number"><dt class="col-5">Random #</dt><dd class="col-7" t-out="job.random_number"/></t>
+                    <t t-if="job.seal_number"><dt class="col-5">Seal #</dt><dd class="col-7" t-out="job.seal_number"/></t>
+                </dl>
+            </div>
+            <div class="col-md-6">
+                <h5>Delivery</h5>
+                <dl class="row mb-0">
+                    <dt class="col-5">To</dt><dd class="col-7" t-out="job.destination_address or '—'"/>
+                    <t t-if="job.site_gate_code"><dt class="col-5">Gate Code #</dt><dd class="col-7" t-out="job.site_gate_code"/></t>
+                    <t t-if="job.truck_direction"><dt class="col-5">Truck Direction</dt><dd class="col-7"><span t-field="job.truck_direction"/></dd></t>
+                    <t t-if="job.door_direction"><dt class="col-5">Door Direction</dt><dd class="col-7"><span t-field="job.door_direction"/></dd></t>
+                    <t t-if="job.grid_location"><dt class="col-5">Grid Location</dt><dd class="col-7" t-out="job.grid_location"/></t>
+                </dl>
+                <div t-if="job.delivery_instructions" class="mt-2">
+                    <strong>Delivery Instructions</strong>
+                    <div t-field="job.delivery_instructions"/>
+                </div>
+            </div>
+        </div>
+        <h5 class="mt-4">Job</h5>
+        <dl class="row mb-0">
+            <dt class="col-5 col-md-3">Customer</dt><dd class="col-7 col-md-9" t-out="job.partner_id.commercial_partner_id.name"/>
+            <t t-if="job.customer_ref"><dt class="col-5 col-md-3">Customer Reference #</dt><dd class="col-7 col-md-9" t-out="job.customer_ref"/></t>
+            <t t-if="job.container_type"><dt class="col-5 col-md-3">Container</dt><dd class="col-7 col-md-9"><span t-field="job.container_type"/></dd></t>
+            <t t-if="job.weight_kg"><dt class="col-5 col-md-3">Weight</dt><dd class="col-7 col-md-9"><span t-field="job.weight_kg"/> kg</dd></t>
+            <t t-if="job.truck_id"><dt class="col-5 col-md-3">Truck</dt><dd class="col-7 col-md-9" t-out="job.truck_id.license_plate or job.truck_id.display_name"/></t>
+            <t t-if="job.trailer_id"><dt class="col-5 col-md-3">Trailer</dt><dd class="col-7 col-md-9" t-out="job.trailer_id.license_plate or job.trailer_id.display_name"/></t>
+        </dl>
+    </template>
+
     <!-- One job as the driver needs it: where from and to, the pickup and
          delivery instructions, and the button for the next step. -->
     <template id="portal_driver_job" name="My Job">
@@ -398,6 +533,7 @@
                 <div class="card-body">
                     <div t-if="message == 'picked_up'" class="alert alert-success">Picked up: the job is in transit.</div>
                     <div t-if="message == 'delivered'" class="alert alert-success">Delivered. Thank you!</div>
+                    <div t-if="message == 'signed'" class="alert alert-success">Signed for. Enter the cash collected, then Delivered.</div>
                     <div t-if="message == 'accept'" class="alert alert-success">Accepted: the office knows you are on it.</div>
                     <div t-if="message == 'taken'" class="alert alert-success">The job is yours.</div>
                     <div t-if="message == 'reason'" class="alert alert-warning">Say why you cannot take this job.</div>
@@ -430,6 +566,20 @@
                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                             <button type="submit" class="btn btn-primary btn-lg w-100"><i class="fa fa-truck"/> Picked Up</button>
                         </form>
+                        <!-- Proof of delivery: who takes the container signs on the phone. -->
+                        <div t-if="job.state in driver_steps['delivered'] and not job.pod_name" class="card card-body mb-3">
+                            <h5>Proof of delivery</h5>
+                            <p class="small text-muted mb-2">Ask who takes the container to type their name and sign.</p>
+                            <t t-call="portal.signature_form">
+                                <t t-set="call_url" t-value="'/my/freight/jobs/%s/pod' % job.id"/>
+                                <t t-set="default_name" t-value="''"/>
+                                <t t-set="mode" t-value="'draw'"/>
+                                <t t-set="send_label" t-value="'Sign' if job.cash_to_collect else 'Sign and Mark Delivered'"/>
+                            </t>
+                        </div>
+                        <div t-if="job.pod_name and job.state in driver_steps['delivered']" class="alert alert-light">
+                            Signed for by <strong t-out="job.pod_name"/>.
+                        </div>
                         <form t-if="job.state in driver_steps['delivered']" t-attf-action="/my/freight/jobs/#{job.id}/delivered"
                               method="post" class="mb-3">
                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -438,7 +588,8 @@
                                 <input type="number" id="avf_cash" name="cash" class="form-control form-control-lg"
                                        step="0.01" min="0" required="required" t-att-value="job.cash_to_collect"/>
                             </div>
-                            <button type="submit" class="btn btn-success btn-lg w-100"><i class="fa fa-check"/> Delivered</button>
+                            <button t-if="job.pod_name" type="submit" class="btn btn-success btn-lg w-100"><i class="fa fa-check"/> Delivered</button>
+                            <button t-else="" type="submit" class="btn btn-outline-success w-100"><i class="fa fa-check"/> Delivered without a signature</button>
                         </form>
                         <details t-if="job.state in driver_steps['reject']" class="mb-3">
                             <summary class="btn btn-outline-danger w-100">Reject</summary>
@@ -451,49 +602,7 @@
                         </details>
                     </t>
 
-                    <div t-if="job.site_hs_instructions" class="alert alert-warning">
-                        <strong>H&amp;S Instructions</strong>
-                        <div t-field="job.site_hs_instructions"/>
-                    </div>
-                    <div class="row g-4">
-                        <div class="col-md-6">
-                            <h5>Pickup</h5>
-                            <dl class="row mb-0">
-                                <dt class="col-5">From</dt><dd class="col-7" t-out="job.origin_address or '—'"/>
-                                <t t-if="job.pickup_datetime"><dt class="col-5">Pickup Date / Time</dt><dd class="col-7"><span t-field="job.pickup_datetime" t-options="{'widget': 'datetime', 'hide_seconds': True}"/></dd></t>
-                                <t t-if="job.last_free_day"><dt class="col-5">Last Free Day</dt><dd class="col-7"><span t-field="job.last_free_day"/></dd></t>
-                                <t t-if="job.booking_number"><dt class="col-5">Booking #</dt><dd class="col-7" t-out="job.booking_number"/></t>
-                                <t t-if="job.release_number"><dt class="col-5">Release #</dt><dd class="col-7" t-out="job.release_number"/></t>
-                                <t t-if="job.entry_number"><dt class="col-5">Entry #</dt><dd class="col-7" t-out="job.entry_number"/></t>
-                                <t t-if="job.express_pin"><dt class="col-5">Express PIN #</dt><dd class="col-7" t-out="job.express_pin"/></t>
-                                <t t-if="job.random_number"><dt class="col-5">Random #</dt><dd class="col-7" t-out="job.random_number"/></t>
-                                <t t-if="job.seal_number"><dt class="col-5">Seal #</dt><dd class="col-7" t-out="job.seal_number"/></t>
-                            </dl>
-                        </div>
-                        <div class="col-md-6">
-                            <h5>Delivery</h5>
-                            <dl class="row mb-0">
-                                <dt class="col-5">To</dt><dd class="col-7" t-out="job.destination_address or '—'"/>
-                                <t t-if="job.site_gate_code"><dt class="col-5">Gate Code #</dt><dd class="col-7" t-out="job.site_gate_code"/></t>
-                                <t t-if="job.truck_direction"><dt class="col-5">Truck Direction</dt><dd class="col-7"><span t-field="job.truck_direction"/></dd></t>
-                                <t t-if="job.door_direction"><dt class="col-5">Door Direction</dt><dd class="col-7"><span t-field="job.door_direction"/></dd></t>
-                                <t t-if="job.grid_location"><dt class="col-5">Grid Location</dt><dd class="col-7" t-out="job.grid_location"/></t>
-                            </dl>
-                            <div t-if="job.delivery_instructions" class="mt-2">
-                                <strong>Delivery Instructions</strong>
-                                <div t-field="job.delivery_instructions"/>
-                            </div>
-                        </div>
-                    </div>
-                    <h5 class="mt-4">Job</h5>
-                    <dl class="row mb-0">
-                        <dt class="col-5 col-md-3">Customer</dt><dd class="col-7 col-md-9" t-out="job.partner_id.commercial_partner_id.name"/>
-                        <t t-if="job.customer_ref"><dt class="col-5 col-md-3">Customer Reference #</dt><dd class="col-7 col-md-9" t-out="job.customer_ref"/></t>
-                        <t t-if="job.container_type"><dt class="col-5 col-md-3">Container</dt><dd class="col-7 col-md-9"><span t-field="job.container_type"/></dd></t>
-                        <t t-if="job.weight_kg"><dt class="col-5 col-md-3">Weight</dt><dd class="col-7 col-md-9"><span t-field="job.weight_kg"/> kg</dd></t>
-                        <t t-if="job.truck_id"><dt class="col-5 col-md-3">Truck</dt><dd class="col-7 col-md-9" t-out="job.truck_id.display_name"/></t>
-                        <t t-if="job.trailer_id"><dt class="col-5 col-md-3">Trailer</dt><dd class="col-7 col-md-9" t-out="job.trailer_id.display_name"/></t>
-                    </dl>
+                    <t t-call="aveenix_freight.portal_job_details"/>
                 </div>
             </div>
             <a href="/my/freight/jobs" class="btn btn-link mt-2"><i class="fa fa-arrow-left"/> My Jobs</a>
@@ -507,7 +616,27 @@
             <t t-call="portal.portal_searchbar">
                 <t t-set="title">Containers</t>
             </t>
-            <div class="mb-3"><a href="/my/freight/containers/book" class="btn btn-primary"><i class="fa fa-plus"/> Book a container job</a></div>
+            <div class="mb-3 d-flex flex-wrap gap-2">
+                <a href="/my/freight/containers/book" class="btn btn-primary"><i class="fa fa-plus"/> Book a container job</a>
+                <a href="/my/freight/containers/rates" class="btn btn-outline-primary"><i class="fa fa-file-pdf-o"/> Our rates (PDF)</a>
+            </div>
+            <t t-if="summary">
+                <h5>Your completed jobs by month</h5>
+                <t t-call="portal.portal_table">
+                    <thead>
+                        <tr><th>Month</th><th class="text-end">Jobs</th><th class="text-end">Charges (before GST)</th><th/></tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="summary" t-as="row">
+                            <td><span t-out="row['month']" t-options="{'widget': 'date', 'format': 'MMMM yyyy'}"/></td>
+                            <td class="text-end" t-out="row['count']"/>
+                            <td class="text-end"><span t-out="row['amount']" t-options="{'widget': 'monetary', 'display_currency': summary_currency}"/></td>
+                            <td class="text-end"><a t-attf-href="/my/freight/containers/summary/#{row['month'].year}/#{row['month'].month}"><i class="fa fa-file-pdf-o"/> Job summary</a></td>
+                        </tr>
+                    </tbody>
+                </t>
+                <p class="small text-muted">FAF and congestion are added on your monthly invoice, in <a href="/my/invoices">Your Invoices</a>.</p>
+            </t>
             <div t-if="not cycles" class="alert alert-info">You have no containers with us yet.</div>
             <t t-if="cycles" t-call="portal.portal_table">
                 <thead>
@@ -522,8 +651,8 @@
                 <tr t-foreach="cycles" t-as="c">
                     <td><a t-attf-href="/my/freight/containers/#{c.id}" t-out="c.name"/></td>
                     <td><span t-field="c.cycle_type"/></td>
-                    <td t-out="c.customer_ref"/>
-                    <td t-out="c.container_location"/>
+                    <td><t t-out="c.customer_ref"/></td>
+                    <td><t t-out="c.container_location"/></td>
                     <td class="text-center"><span class="badge rounded-pill text-bg-light" t-out="status_labels.get(c.status, '')"/></td>
                 </tr>
             </t>
@@ -568,13 +697,31 @@
                 <label class="form-label" for="avf_seal">Seal #</label>
                 <input type="text" maxlength="64" class="form-control" id="avf_seal" name="seal_number" t-att-value="form.get('seal_number')"/>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
                 <label class="form-label" for="avf_door">Door direction</label>
                 <select class="form-select" id="avf_door" name="door_direction">
                     <option value="">Any</option>
                     <option value="rear" t-att-selected="form.get('door_direction') == 'rear'">Doors rear</option>
                     <option value="forward" t-att-selected="form.get('door_direction') == 'forward'">Doors forward</option>
                 </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="avf_truck_dir">Truck direction</label>
+                <select class="form-select" id="avf_truck_dir" name="truck_direction">
+                    <option value="">Any</option>
+                    <option value="forward" t-att-selected="form.get('truck_direction') == 'forward'">Drive forward</option>
+                    <option value="reverse" t-att-selected="form.get('truck_direction') == 'reverse'">Reverse in</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="avf_grid">Grid location</label>
+                <input type="text" maxlength="64" class="form-control" id="avf_grid" name="grid_location"
+                       placeholder="Where on site" t-att-value="form.get('grid_location')"/>
+            </div>
+            <div class="col-12 form-check ms-1">
+                <input type="checkbox" class="form-check-input" id="avf_dg" name="is_hazardous" value="1"
+                       t-att-checked="form.get('is_hazardous') or None"/>
+                <label class="form-check-label" for="avf_dg">Dangerous goods (DG)</label>
             </div>
             <div class="col-12">
                 <label class="form-label" for="avf_instructions">Delivery instructions</label>
@@ -588,9 +735,9 @@
             <div class="card mt-3">
                 <div class="card-header"><h4 class="mb-0">Book a container job</h4></div>
                 <div class="card-body">
-                    <p class="text-muted">Our team confirms your booking and lets you know if anything is missing.
-                        Book the other move of the container later, from its page, when it is ready.</p>
-                    <form action="/my/freight/containers/book" method="post">
+                    <p class="text-muted">Book the other move of the container later, from its page, when it is ready.
+                        You can change or cancel a move until we pick the container up.</p>
+                    <form action="/my/freight/containers/book" method="post" class="o_freight_booking_form">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                         <div class="row g-3">
                             <div class="col-12">
@@ -613,17 +760,48 @@
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="avf_type">Container type</label>
-                                <select class="form-select" id="avf_type" name="container_type">
+                                <select class="form-select" id="avf_type" name="container_type" required="required">
                                     <option value="">—</option>
                                     <option t-foreach="container_types" t-as="ct" t-att-value="ct[0]" t-att-selected="form.get('container_type') == ct[0]" t-out="ct[1]"/>
                                 </select>
+                                <div t-if="errors.get('container_type')" class="text-danger small" t-out="errors['container_type']"/>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="avf_site">Your site</label>
                                 <select class="form-select" id="avf_site" name="site_id">
                                     <option t-foreach="sites" t-as="site" t-att-value="site.id" t-att-selected="form.get('site_id') == str(site.id)"
                                             t-out="site.name or site.commercial_partner_id.name"/>
+                                    <option value="new" t-att-selected="form.get('site_id') == 'new'">+ Add a new site</option>
                                 </select>
+                                <div t-if="errors.get('site_id')" class="text-danger small" t-out="errors['site_id']"/>
+                            </div>
+                            <!-- Shown once "Add a new site" is chosen (freight.css). -->
+                            <div class="o_freight_new_site row g-3 m-0 p-2 border rounded bg-light">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="avf_ns_name">Site name</label>
+                                    <input type="text" maxlength="64" class="form-control" id="avf_ns_name" name="new_site_name"
+                                           placeholder="e.g. Penrose Yard" t-att-value="form.get('new_site_name')"/>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="avf_ns_street">Street</label>
+                                    <input type="text" maxlength="64" class="form-control" id="avf_ns_street" name="new_site_street" t-att-value="form.get('new_site_street')"/>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_ns_city">Town / City</label>
+                                    <input type="text" maxlength="64" class="form-control" id="avf_ns_city" name="new_site_city" t-att-value="form.get('new_site_city')"/>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_ns_zip">Postcode</label>
+                                    <input type="text" maxlength="64" class="form-control" id="avf_ns_zip" name="new_site_zip" t-att-value="form.get('new_site_zip')"/>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label" for="avf_ns_gate">Gate code</label>
+                                    <input type="text" maxlength="64" class="form-control" id="avf_ns_gate" name="new_site_gate_code" t-att-value="form.get('new_site_gate_code')"/>
+                                </div>
+                                <div class="col-12">
+                                    <label class="form-label" for="avf_ns_hs">Health &amp; safety rules on site</label>
+                                    <textarea class="form-control" id="avf_ns_hs" name="new_site_hs" rows="2" maxlength="2000"><t t-out="form.get('new_site_hs') or ''"/></textarea>
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="avf_ref">Your reference</label>
@@ -656,7 +834,44 @@
                         </div>
                         <hr/>
                         <t t-call="aveenix_freight.portal_freight_booking_details"/>
+                        <!-- Filled in as the form changes (static/src/js/booking_estimate.js). -->
+                        <div class="o_freight_estimate alert alert-light border mt-3 mb-0">
+                            Choose the container type to see the price.
+                        </div>
                         <button type="submit" class="btn btn-primary mt-3"><i class="fa fa-check"/> Book</button>
+                    </form>
+                </div>
+            </div>
+        </t>
+    </template>
+
+    <!-- Change a move's details until it is picked up. -->
+    <template id="portal_freight_job_edit" name="Change a Container Job">
+        <t t-call="portal.portal_layout">
+            <div class="card mt-3">
+                <div class="card-header">
+                    <h4 class="mb-0">Change the <t t-out="leg_labels.get(job.container_leg, '').lower()"/> of <t t-out="cycle.name"/></h4>
+                    <small class="text-muted" t-out="job.name"/>
+                </div>
+                <div class="card-body">
+                    <form t-attf-action="/my/freight/containers/#{cycle.id}/jobs/#{job.id}/edit" method="post">
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                        <t t-call="aveenix_freight.portal_freight_booking_details"/>
+                        <div class="row g-3 mt-0">
+                            <div class="col-md-6">
+                                <label class="form-label" for="avf_lfd">Last free day</label>
+                                <input type="date" class="form-control" id="avf_lfd" name="last_free_day" t-att-value="form.get('last_free_day')"/>
+                                <div t-if="errors.get('last_free_day')" class="text-danger small" t-out="errors['last_free_day']"/>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="avf_ref">Your reference</label>
+                                <input type="text" maxlength="64" class="form-control" id="avf_ref" name="customer_ref" t-att-value="form.get('customer_ref')"/>
+                            </div>
+                        </div>
+                        <div class="d-flex gap-2 mt-3">
+                            <button type="submit" class="btn btn-primary"><i class="fa fa-check"/> Save</button>
+                            <a t-attf-href="/my/freight/containers/#{cycle.id}" class="btn btn-secondary">Back</a>
+                        </div>
                     </form>
                 </div>
             </div>
@@ -678,8 +893,16 @@
                 </div>
                 <div class="card-body">
                     <div t-if="message == 'requested'" class="alert alert-success">Thank you: our team will confirm your booking.</div>
+                    <div t-if="message == 'booked'" class="alert alert-success">Thank you: it is booked. You can change or cancel it until we pick the container up.</div>
                     <div t-if="message == 'closed'" class="alert alert-warning">This move can no longer be booked here: please contact us.</div>
                     <div t-if="message == 'invalid'" class="alert alert-warning">Please check the dates and numbers you entered.</div>
+                    <div t-if="message == 'changed'" class="alert alert-success">Your changes are saved.</div>
+                    <div t-if="message == 'cancelled'" class="alert alert-info">Cancelled.</div>
+                    <div t-if="message == 'locked'" class="alert alert-warning">This move is on its way (or done): it can no longer be changed here. Please contact us.</div>
+                    <div t-foreach="cycle.shipment_ids.filtered('booking_rejection')" t-as="rejected" class="alert alert-danger">
+                        <strong>Booking of the <t t-out="leg_labels.get(rejected.container_leg, '').lower()"/> rejected:</strong>
+                        <t t-out="rejected.booking_rejection"/>
+                    </div>
                     <p><i class="fa fa-map-marker"/> <t t-out="cycle.container_location or '—'"/></p>
                     <t t-if="cycle.dehire_date"><p>De-hire by <span t-field="cycle.dehire_date"/></p></t>
 
@@ -687,12 +910,27 @@
                     <table class="table table-sm align-middle">
                         <tr t-foreach="cycle.shipment_ids" t-as="job">
                             <td><a t-att-href="job.get_portal_url()" t-out="job.name"/></td>
-                            <td t-out="leg_labels.get(job.container_leg, '')"/>
+                            <td><t t-out="leg_labels.get(job.container_leg, '')"/></td>
                             <td><t t-out="job.origin_address"/> → <t t-out="job.destination_address"/></td>
                             <td><span t-if="job.pickup_datetime" t-field="job.pickup_datetime" t-options="{'widget': 'datetime', 'hide_seconds': True}"/></td>
+                            <td class="text-end text-nowrap"><span t-if="job.state != 'cancelled' and job.amount" t-field="job.amount"/></td>
                             <td class="text-end">
-                                <span t-if="job.state == 'draft' and job.portal_requested_at" class="badge text-bg-warning">Requested</span>
+                                <span t-if="job.state == 'draft' and job.portal_requested_at" class="badge text-bg-warning">Waiting for us to accept</span>
                                 <span t-else="" class="badge text-bg-light" t-out="state_labels[job.state]"/>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a t-if="job.state == 'delivered'" t-attf-href="/my/freight/containers/#{cycle.id}/jobs/#{job.id}/pod"
+                                   class="btn btn-sm btn-outline-primary"><i class="fa fa-file-pdf-o"/> POD</a>
+                                <t t-if="job._customer_can_change()">
+                                    <a t-attf-href="/my/freight/containers/#{cycle.id}/jobs/#{job.id}/edit" class="btn btn-sm btn-outline-primary">Change</a>
+                                    <details class="d-inline-block">
+                                        <summary class="btn btn-sm btn-outline-danger">Cancel</summary>
+                                        <form t-attf-action="/my/freight/containers/#{cycle.id}/jobs/#{job.id}/cancel" method="post" class="mt-1">
+                                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                            <button type="submit" class="btn btn-sm btn-danger">Yes, cancel this move</button>
+                                        </form>
+                                    </details>
+                                </t>
                             </td>
                         </tr>
                     </table>

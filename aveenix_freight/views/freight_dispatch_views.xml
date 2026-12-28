@@ -9,6 +9,7 @@
         <field name="arch" type="xml">
             <field name="driver_id" position="before">
                 <field name="freight_role"/>
+                <field name="freight_vendor_id" invisible="not freight_role" options="{'no_create': True}"/>
             </field>
         </field>
     </record>
@@ -20,6 +21,7 @@
         <field name="arch" type="xml">
             <field name="model_id" position="after">
                 <field name="freight_role" optional="show"/>
+                <field name="freight_vendor_id" optional="show"/>
             </field>
         </field>
     </record>
@@ -258,13 +260,27 @@
         <field name="code">action = records.action_offer_to_drivers()</field>
     </record>
 
-    <!-- Jobs drivers turned down from My Jobs (v14 Reject Pickings). -->
+    <!-- Offer to Vendors: shown to every vendor in My Account > Jobs until one
+         takes it (done by itself when a job with no vendor is booked). -->
+    <record id="action_server_freight_offer_to_vendors" model="ir.actions.server">
+        <field name="name">Offer to Vendors</field>
+        <field name="model_id" ref="model_freight_shipment"/>
+        <field name="binding_model_id" ref="model_freight_shipment"/>
+        <field name="binding_view_types">list,kanban,form</field>
+        <field name="group_ids" eval="[(4, ref('group_freight_user'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_offer_to_vendors()</field>
+    </record>
+
+    <!-- Jobs drivers turned down from My Jobs (v14 Reject Pickings), and jobs
+         vendors handed back. -->
     <record id="view_freight_job_rejection_list" model="ir.ui.view">
         <field name="name">freight.job.rejection.list</field>
         <field name="model">freight.job.rejection</field>
         <field name="arch" type="xml">
             <list string="Rejected Jobs" create="0" edit="0">
                 <field name="create_date"/>
+                <field name="vendor_id"/>
                 <field name="driver_id" widget="many2one_avatar"/>
                 <field name="job_id"/>
                 <field name="container_number"/>
@@ -282,10 +298,15 @@
         <field name="arch" type="xml">
             <search>
                 <field name="driver_id"/>
+                <field name="vendor_id"/>
                 <field name="job_id"/>
                 <field name="container_number"/>
+                <filter name="by_vendor" string="By Vendors" domain="[('vendor_id', '!=', False)]"/>
+                <filter name="by_driver" string="By Drivers" domain="[('driver_id', '!=', False)]"/>
+                <separator/>
                 <filter name="filter_create_date" string="Rejected At" date="create_date"/>
                 <group>
+                    <filter name="group_vendor" string="Vendor" context="{'group_by': 'vendor_id'}"/>
                     <filter name="group_driver" string="Driver" context="{'group_by': 'driver_id'}"/>
                 </group>
             </search>
@@ -297,9 +318,11 @@
         <field name="res_model">freight.job.rejection</field>
         <field name="view_mode">list</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">No job rejected by a driver</p>
+            <p class="o_view_nocontent_smiling_face">No job rejected</p>
             <p>A driver who cannot take a job dispatched to them rejects it from My Jobs, saying
-               why. The job goes back without a driver, and its agent gets a to-do to dispatch it again.</p>
+               why: it goes back without a driver to whoever dispatched it (its vendor, or its agent
+               with a to-do). A vendor that cannot do a job hands it back from My Account: it is
+               offered to the other vendors, and its agent is told.</p>
         </field>
     </record>
 

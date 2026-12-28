@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The trucks and trailers vendors add in My Account (Drivers &
+         Vehicles): Fleet needs a model for each vehicle. -->
+    <data noupdate="1">
+        <record id="fleet_brand_vendor" model="fleet.vehicle.model.brand">
+            <field name="name">Vendor</field>
+        </record>
+        <record id="fleet_model_vendor_truck" model="fleet.vehicle.model">
+            <field name="name">Truck</field>
+            <field name="brand_id" ref="fleet_brand_vendor"/>
+        </record>
+        <record id="fleet_model_vendor_trailer" model="fleet.vehicle.model">
+            <field name="name">Trailer</field>
+            <field name="brand_id" ref="fleet_brand_vendor"/>
+        </record>
+    </data>
+</odoo>

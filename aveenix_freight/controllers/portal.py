@@ -1,11 +1,11 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pytz
 from psycopg2 import IntegrityError
 
 from odoo import _, fields, http
 from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
-from odoo.http import request
+from odoo.http import content_disposition, request
 from odoo.addons.account.controllers.portal import PortalAccount
 from odoo.addons.portal.controllers.portal import CustomerPortal, pager as portal_pager
 
@@ -15,6 +15,8 @@ from ..models.freight_shipment import DISPATCH_STATES, DRIVER_STEPS, SHIPMENT_ST
 from .main import AveenixFreight
 
 _PPG = 20
+# Months of completed jobs summed up for a customer.
+_SUMMARY_MONTHS = 6
 _MAX_TEXT = 64
 _MAX_NOTES = 2000
 
@@ -152,12 +154,17 @@ class FreightPortal(CustomerPortal):
             **{'order': 'pickup_datetime, id', **kwargs})
 
     def _offered_jobs(self, domain=()):
-        """Booked jobs with no driver, offered to every driver of the company."""
-        if not self._driver():
+        """Booked jobs with no driver, offered to every driver: a vendor's
+        to its drivers only, ours to our drivers of the company."""
+        driver = self._driver()
+        if not driver:
             return request.env['freight.shipment']
+        vendor = driver._freight_driver_vendor()
+        scope = [('vendor_id', '=', vendor.id)] if vendor else [
+            ('vendor_id', '=', False), ('company_id', 'in', request.env.user.company_ids.ids)]
         return request.env['freight.shipment'].sudo().search([
             ('broadcast', '=', True), ('state', '=', 'booked'), ('driver_id', '=', False), ('cycle_id', '!=', False),
-            ('company_id', 'in', request.env.user.company_ids.ids), *domain,
+            *scope, *domain,
         ], order='pickup_datetime, id')
 
     def _driver_job(self, job_id):
@@ -239,6 +246,118 @@ class FreightPortal(CustomerPortal):
             return request.redirect('/my/freight/jobs?filterby=rejected&message=rejected')
         return request.redirect('/my/freight/jobs/%s?message=%s' % (job.id, step))
 
+    @http.route('/my/freight/jobs/<int:job_id>/pod', type='jsonrpc', auth='user', website=True)
+    def portal_driver_job_pod(self, job_id, name=None, signature=None, **kw):
+        """The proof of delivery signed on the driver's phone (the portal
+        signature form): the job is delivered with it, unless the cash
+        collected is still to enter."""
+        job = self._driver_job(job_id)
+        try:
+            job._driver_pod(name, signature)
+        except ValidationError as error:
+            return {'error': str(error)}
+        except UserError:
+            return {'error': _('This job has changed meanwhile: reload the page.')}
+        return {'force_refresh': True, 'redirect_url': '/my/freight/jobs/%s?message=%s' % (
+            job.id, 'delivered' if job.state == 'delivered' else 'signed')}
+
+    def _pdf(self, report, records, filename, data=None):
+        """A report of records, as sudo once the page checked they are the
+        user's, downloaded as a PDF."""
+        pdf, _type = request.env['ir.actions.report'].sudo()._render_qweb_pdf(report, records.ids, data=data)
+        return request.make_response(pdf, headers=[
+            ('Content-Type', 'application/pdf'), ('Content-Length', len(pdf)),
+            ('Content-Disposition', content_disposition(filename)),
+        ])
+
+    # ── My Rates: a vendor's prices ──────────────────────────────────────
+    # A vendor prices the master rate card's rows of the website's freight
+    # company. Rate cards are not open to portal users: these pages read and
+    # write, as sudo, the card of the user's own company only, and only once
+    # it is a vendor.
+
+    def _vendor(self):
+        """The vendor the user works for; not for its drivers, who see only
+        the jobs dispatched to them (My Jobs)."""
+        partner = request.env.user.partner_id
+        vendor = partner.commercial_partner_id
+        return vendor if vendor.freight_vendor and not partner.freight_driver else request.env['res.partner']
+
+    def _vendor_rates(self):
+        """(master card, the vendor's card) of the website's freight company."""
+        company = request.website._aveenix_freight_company()
+        Card = request.env['freight.rate.card'].sudo()
+        return Card._master(company), Card._for_vendor(self._vendor(), company)
+
+    @http.route('/my/freight/rates', type='http', auth='user', website=True)
+    def portal_vendor_rates(self, message=None, **kw):
+        if not self._vendor():
+            raise request.not_found()
+        master, card = self._vendor_rates()
+        rows = []
+        for line in master.line_ids:
+            own = card._line_for(line.product_id) if card else card.line_ids
+            rows.append({
+                'line': line,
+                'own': own,
+                # What the vendor last entered: its new prices waiting for
+                # approval, else its approved ones (0: the master's).
+                'value_20': own.new_price_20 if own.has_change else own.price_20,
+                'value_40': own.new_price_40 if own.has_change else own.price_40,
+            })
+        return request.render('aveenix_freight.portal_vendor_rates', self._portal_values(
+            master=master, card=card, rows=rows, message=message, page_name='freight_rates'))
+
+    @http.route('/my/freight/rates/pdf', type='http', auth='user', website=True)
+    def portal_vendor_rates_pdf(self, **kw):
+        """The vendor's approved rates, as a PDF."""
+        if not self._vendor():
+            raise request.not_found()
+        card = self._vendor_rates()[1]
+        if not card:
+            raise request.not_found()
+        return self._pdf('aveenix_freight.action_report_freight_rate_card', card, '%s.pdf' % card.name)
+
+    @http.route('/my/freight/rates/save', type='http', auth='user', website=True, methods=['POST'])
+    def portal_vendor_rates_save(self, **post):
+        vendor = self._vendor()
+        if not vendor:
+            raise request.not_found()
+        master, card = self._vendor_rates()
+        if not master:
+            return request.redirect('/my/freight/rates')
+        prices = {}
+        for line in master.line_ids:
+            values = []
+            for size in ('20', '40'):
+                raw = (post.get('p%s_%s' % (size, line.product_id.id)) or '').strip()
+                try:
+                    price = float(raw) if raw else 0.0
+                except ValueError:
+                    price = -1.0
+                if price < 0:
+                    return request.redirect('/my/freight/rates?message=invalid')
+                # No master price for that size: the row does not price it.
+                values.append(price if line._price(size) else 0.0)
+            prices[line.product_id] = tuple(values)
+        if not card:
+            if not any(any(values) for values in prices.values()):
+                return request.redirect('/my/freight/rates?message=saved')
+            card = card.create({
+                'name': _('%s Rates', vendor.name),
+                'vendor_id': vendor.id,
+                'company_id': master.company_id.id,
+                'markup_percent': master.markup_percent,
+            })
+        card._vendor_propose(prices)
+        if not post.get('submit'):
+            return request.redirect('/my/freight/rates?message=saved')
+        try:
+            card._vendor_submit()
+        except UserError:
+            return request.redirect('/my/freight/rates?message=nothing')
+        return request.redirect('/my/freight/rates?message=sent')
+
     # ── Containers: a customer's container cycles, booked online ─────────
     # Read and booked as sudo, only for the user's own company: the portal
     # record rules do not open cycles, and customers do not create records.
@@ -263,7 +382,7 @@ class FreightPortal(CustomerPortal):
         country, to choose from."""
         customer = self._customer()
         Port = request.env['freight.port'].sudo()
-        country = request.env.company.account_fiscal_country_id
+        country = request.website._aveenix_freight_company().account_fiscal_country_id
         return {
             'sites': request.env['res.partner'].sudo().search([
                 '|', ('id', '=', customer.id),
@@ -274,18 +393,23 @@ class FreightPortal(CustomerPortal):
             'container_types': CONTAINER_TYPES,
         }
 
-    def _parse_booking_details(self, post, errors):
+    def _parse_booking_details(self, post, errors, clearing=False):
         """The job details a customer posts, checked rather than trusted:
-        short texts, dates, the pickup time in their time zone, a weight."""
-        vals = {name: (post.get(name) or '').strip()[:_MAX_TEXT] for name in _BOOKING_TEXT_FIELDS if name in post}
+        short texts, dates, the pickup time in their time zone, a weight.
+        clearing (changing a job): a field left empty is cleared."""
+        # Left empty: none (False), as a field never filled in.
+        vals = {name: (post.get(name) or '').strip()[:_MAX_TEXT] or False
+                for name in (*_BOOKING_TEXT_FIELDS, 'grid_location') if name in post}
         if 'delivery_instructions' in post:
-            vals['delivery_instructions'] = (post.get('delivery_instructions') or '').strip()[:_MAX_NOTES]
+            vals['delivery_instructions'] = (post.get('delivery_instructions') or '').strip()[:_MAX_NOTES] or False
         for name in ('last_free_day',):
             if post.get(name):
                 try:
                     vals[name] = fields.Date.to_date(post[name])
                 except ValueError:
                     errors[name] = _('Enter a date.')
+            elif clearing and name in post:
+                vals[name] = False
         if post.get('pickup_datetime'):
             try:
                 local = datetime.fromisoformat(post['pickup_datetime'])
@@ -294,17 +418,49 @@ class FreightPortal(CustomerPortal):
             else:
                 tz = request.env.tz
                 vals['pickup_datetime'] = tz.localize(local).astimezone(pytz.utc).replace(tzinfo=None)
+        elif clearing and 'pickup_datetime' in post:
+            vals['pickup_datetime'] = False
         if post.get('weight_kg'):
             try:
                 vals['weight_kg'] = max(float(post['weight_kg']), 0.0)
             except ValueError:
                 errors['weight_kg'] = _('Enter a number.')
-        if post.get('door_direction') in ('rear', 'forward'):
-            vals['door_direction'] = post['door_direction']
+        elif clearing and 'weight_kg' in post:
+            vals['weight_kg'] = 0.0
+        if 'door_direction' in post or clearing:
+            vals['door_direction'] = post.get('door_direction') if post.get('door_direction') in ('rear', 'forward') \
+                else False
+        if 'truck_direction' in post or clearing:
+            vals['truck_direction'] = post.get('truck_direction') \
+                if post.get('truck_direction') in ('forward', 'reverse') else False
+        # A checkbox: not posted when unticked.
+        vals['is_hazardous'] = bool(post.get('is_hazardous'))
         return vals
 
+    def _parse_new_site(self, post, errors):
+        """A new site typed in the booking form (site "new") → the values of
+        a delivery address of the customer, with what drivers must know."""
+        if post.get('site_id') != 'new':
+            return None
+        site = {name: (post.get('new_site_%s' % name) or '').strip()[:_MAX_TEXT]
+                for name in ('name', 'street', 'city', 'zip', 'gate_code')}
+        if not (site['street'] and site['city']):
+            errors['site_id'] = _("Enter the new site's street and town.")
+        return {
+            'name': site['name'] or site['street'],
+            'street': site['street'],
+            'city': site['city'],
+            'zip': site['zip'],
+            'freight_gate_code': site['gate_code'] or False,
+            'freight_hs_instructions': (post.get('new_site_hs') or '').strip()[:_MAX_NOTES] or False,
+            'type': 'delivery',
+            'parent_id': self._customer().id,
+            'country_id': request.website._aveenix_freight_company().account_fiscal_country_id.id,
+        }
+
     def _parse_booking(self, post):
-        """A new container booking → (cycle values, the job's leg, job values, errors)."""
+        """A new container booking → (cycle values, the job's leg, job values,
+        a new site's values or None, errors)."""
         errors = {}
         service = BOOKING_SERVICES.get(post.get('service'))
         if not service:
@@ -334,20 +490,33 @@ class FreightPortal(CustomerPortal):
             'port_id': option('port_id', options['ports']),
             'depot_id': option('depot_id', options['depots']),
             'user_id': agent and agent.id,
-            'company_id': request.env.company.id,
+            'company_id': request.website._aveenix_freight_company().id,
         }
+        if not cycle_vals['container_type']:
+            errors['container_type'] = _('Choose the container type.')
         if cycle_type == 'import' and post.get('dehire_date'):
             try:
                 cycle_vals['dehire_date'] = fields.Date.to_date(post['dehire_date'])
             except ValueError:
                 errors['dehire_date'] = _('Enter a date.')
         job_vals = self._parse_booking_details(post, errors)
-        return cycle_vals, leg, job_vals, errors
+        new_site = self._parse_new_site(post, errors)
+        return cycle_vals, leg, job_vals, new_site, errors
 
     def _booking_form(self, post=None, errors=None):
         return request.render('aveenix_freight.portal_freight_container_book', self._portal_values(
             page_name='freight_container_book', form=post or {}, errors=errors or {},
             services=BOOKING_SERVICES, **self._booking_options()))
+
+    def _customer_month_summary(self):
+        """The customer's completed container jobs of the last months:
+        (month, jobs, their charges before GST)."""
+        groups = request.env['freight.shipment'].sudo()._read_group(
+            [('partner_id', 'child_of', self._customer().id), ('cycle_id', '!=', False),
+             ('state', '=', 'delivered'), ('actual_delivery_datetime', '!=', False)],
+            ['actual_delivery_datetime:month'], ['__count', 'amount:sum'],
+            order='actual_delivery_datetime:month desc', limit=_SUMMARY_MONTHS)
+        return [{'month': month, 'count': count, 'amount': amount} for month, count, amount in groups]
 
     @http.route(['/my/freight/containers', '/my/freight/containers/page/<int:page>'],
                 type='http', auth='user', website=True)
@@ -356,16 +525,129 @@ class FreightPortal(CustomerPortal):
         pager = portal_pager(url='/my/freight/containers', total=total, page=page, step=_PPG)
         return request.render('aveenix_freight.portal_freight_containers', self._portal_values(
             cycles=self._customer_cycles([], limit=_PPG, offset=pager['offset']), pager=pager,
+            summary=self._customer_month_summary(),
+            summary_currency=request.website._aveenix_freight_company().currency_id,
             status_labels=dict(CYCLE_STATUSES), page_name='freight_containers'))
+
+    @http.route('/my/freight/containers/estimate', type='jsonrpc', auth='user', website=True)
+    def portal_freight_container_estimate(self, **post):
+        """The booking form's live estimate: each move's price before GST, as
+        its job would be priced now; none for a move no rate prices."""
+        cycle_vals, leg, job_vals, new_site, _errors = self._parse_booking(post)
+        if not cycle_vals['container_type']:
+            return {'ready': False}
+        Partner = request.env['res.partner'].sudo()
+        Port = request.env['freight.port'].sudo()
+        company = request.website._aveenix_freight_company()
+        values = {
+            'partner_id': self._customer().sudo(), 'company_id': company,
+            'cycle_type': cycle_vals['cycle_type'], 'legs': cycle_vals['legs'],
+            'container_type': cycle_vals['container_type'],
+            'site_id': Partner.new(new_site) if new_site else Partner.browse(cycle_vals['site_id']),
+            'port_id': Port.browse(cycle_vals['port_id']), 'depot_id': Port.browse(cycle_vals['depot_id']),
+            'weight_kg': job_vals.get('weight_kg', 0.0), 'is_hazardous': job_vals['is_hazardous'],
+        }
+        estimate = request.env['freight.container.cycle'].sudo()._booking_estimate(values, leg)
+        legs = dict(CONTAINER_LEGS)
+        return {
+            'ready': True,
+            'moves': [{'label': legs[move], 'amount': company.currency_id.format(amount) if amount is not None else False}
+                      for move, amount in estimate],
+        }
+
+    def _customer_job(self, cycle_id, job_id):
+        job = self._customer_cycle(cycle_id).shipment_ids.filtered(lambda j: j.id == job_id)
+        if not job:
+            raise request.not_found()
+        return job
+
+    @http.route('/my/freight/containers/<int:cycle_id>/jobs/<int:job_id>/edit', type='http', auth='user',
+                website=True)
+    def portal_freight_job_edit(self, cycle_id, job_id, **post):
+        """Change a job's details until it is picked up."""
+        job = self._customer_job(cycle_id, job_id)
+        if not job._customer_can_change():
+            return request.redirect('/my/freight/containers/%s?message=locked' % cycle_id)
+        errors = {}
+        if request.httprequest.method == 'POST':
+            vals = self._parse_booking_details(post, errors, clearing=True)
+            if not errors:
+                try:
+                    job._customer_update(vals)
+                except UserError:
+                    return request.redirect('/my/freight/containers/%s?message=locked' % cycle_id)
+                return request.redirect('/my/freight/containers/%s?message=changed' % cycle_id)
+            form = post
+        else:
+            form = self._job_form_values(job)
+        return request.render('aveenix_freight.portal_freight_job_edit', self._portal_values(
+            cycle=job.cycle_id, job=job, form=form, errors=errors, leg_labels=dict(CONTAINER_LEGS),
+            page_name='freight_job_edit'))
+
+    def _job_form_values(self, job):
+        """A job's details as the form shows them: the pickup time in the
+        user's time zone."""
+        form = {name: job[name] or '' for name in (*_BOOKING_TEXT_FIELDS, 'grid_location', 'delivery_instructions',
+                                                   'door_direction', 'truck_direction')}
+        if job.pickup_datetime:
+            form['pickup_datetime'] = fields.Datetime.context_timestamp(job, job.pickup_datetime).strftime('%Y-%m-%dT%H:%M')
+        if job.weight_kg:
+            form['weight_kg'] = job.weight_kg
+        if job.last_free_day:
+            form['last_free_day'] = job.last_free_day.isoformat()
+        form['is_hazardous'] = job.is_hazardous
+        return form
+
+    @http.route('/my/freight/containers/<int:cycle_id>/jobs/<int:job_id>/pod', type='http', auth='user',
+                website=True)
+    def portal_freight_job_pod(self, cycle_id, job_id, **kw):
+        """A delivered job's proof of delivery."""
+        job = self._customer_job(cycle_id, job_id)
+        if job.state != 'delivered':
+            raise request.not_found()
+        return self._pdf('aveenix_freight.action_report_freight_job_docket', job,
+                         'POD %s.pdf' % job.name.replace('/', '-'))
+
+    @http.route('/my/freight/containers/rates', type='http', auth='user', website=True)
+    def portal_freight_customer_rates(self, **kw):
+        """The customer's prices for container jobs, as a PDF."""
+        customer = self._customer()
+        return self._pdf('aveenix_freight.action_report_freight_customer_rates', customer,
+                         'Rates %s.pdf' % customer.name,
+                         data={'company_id': request.website._aveenix_freight_company().id})
+
+    @http.route('/my/freight/containers/summary/<int:year>/<int:month>', type='http', auth='user', website=True)
+    def portal_freight_job_summary(self, year, month, **kw):
+        """The customer's container jobs delivered in a month, as a PDF."""
+        if not (1 <= month <= 12 and 2000 <= year <= 2100):
+            raise request.not_found()
+        first = date(year, month, 1)
+        last = (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+        customer = self._customer()
+        return self._pdf('aveenix_freight.action_report_freight_job_summary', customer,
+                         'Job Summary %s %s.pdf' % (customer.name, first.strftime('%Y-%m')),
+                         data={'date_from': first.isoformat(), 'date_to': last.isoformat()})
+
+    @http.route('/my/freight/containers/<int:cycle_id>/jobs/<int:job_id>/cancel', type='http', auth='user',
+                website=True, methods=['POST'])
+    def portal_freight_job_cancel(self, cycle_id, job_id, **kw):
+        job = self._customer_job(cycle_id, job_id)
+        try:
+            job._customer_cancel()
+        except UserError:
+            return request.redirect('/my/freight/containers/%s?message=locked' % cycle_id)
+        return request.redirect('/my/freight/containers/%s?message=cancelled' % cycle_id)
 
     @http.route('/my/freight/containers/book', type='http', auth='user', website=True)
     def portal_freight_container_book(self, **post):
         if request.httprequest.method != 'POST':
             return self._booking_form()
-        cycle_vals, leg, job_vals, errors = self._parse_booking(post)
+        cycle_vals, leg, job_vals, new_site, errors = self._parse_booking(post)
         if not errors:
             try:
                 with request.env.cr.savepoint():
+                    if new_site:
+                        cycle_vals['site_id'] = request.env['res.partner'].sudo().create(new_site).id
                     job = request.env['freight.container.cycle'].sudo()._book(cycle_vals, leg, job_vals, online=True)
                     request.env.flush_all()
             except IntegrityError:
@@ -373,7 +655,8 @@ class FreightPortal(CustomerPortal):
             except (ValidationError, UserError) as error:
                 errors['container_number'] = str(error)
             else:
-                return request.redirect('/my/freight/containers/%s?message=requested' % job.cycle_id.id)
+                return request.redirect('/my/freight/containers/%s?message=%s' % (
+                    job.cycle_id.id, 'booked' if job.state == 'booked' else 'requested'))
         return self._booking_form(post, errors)
 
     @http.route('/my/freight/containers/<int:cycle_id>', type='http', auth='user', website=True)
@@ -395,10 +678,11 @@ class FreightPortal(CustomerPortal):
         if errors:
             return request.redirect('/my/freight/containers/%s?message=invalid' % cycle.id)
         try:
-            cycle._request_second_leg(job_vals)
+            job = cycle._request_second_leg(job_vals)
         except UserError:
             return request.redirect('/my/freight/containers/%s?message=closed' % cycle.id)
-        return request.redirect('/my/freight/containers/%s?message=requested' % cycle.id)
+        return request.redirect('/my/freight/containers/%s?message=%s' % (
+            cycle.id, 'booked' if job.state == 'booked' else 'requested'))
 
 
 class FreightInvoicePortal(PortalAccount):

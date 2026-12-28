@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- The container job emails (models/freight_shipment.py _email_*): sent
+         to the partners the job chooses, each with a link to its page in My
+         Account (ctx['freight_link']). -->
+    <data noupdate="1">
+        <record id="mail_template_freight_job_booked" model="mail.template">
+            <field name="name">Freight: Container Job Booked</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">Container {{ object.container_number }} booked ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="lang">{{ object.partner_id.lang }}</field>
+            <field name="description">To the customer when a container job is booked</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <t t-out="object.partner_id.commercial_partner_id.name or ''">Kiwi Exports</t>,</p>
+    <p>The <t t-out="(object.container_leg_label or '').lower()">empty delivery</t> of container
+        <strong t-out="object.container_number or ''">CMAU9915369</strong> is booked (job <t t-out="object.name or ''">AVS/2026/0001</t>):</p>
+    <ul>
+        <li><t t-out="object.origin_address or ''">Metro Depot</t> → <t t-out="object.destination_address or ''">12 Station Rd</t></li>
+        <li t-if="object.pickup_datetime">Pickup: <t t-out="format_datetime(object.pickup_datetime, tz=object.company_id.tz, dt_format='short')">30/12/2026 08:00</t></li>
+        <li t-if="object.customer_ref">Your reference: <t t-out="object.customer_ref">PO-1</t></li>
+        <li t-if="object.amount">Price: <t t-out="format_amount(object.amount, object.currency_id)">$ 110.00</t> before GST</li>
+    </ul>
+    <p>You can change or cancel it until we pick the container up:
+        <a t-att-href="ctx.get('freight_link')">open it in My Account</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="mail_template_freight_job_delivered" model="mail.template">
+            <field name="name">Freight: Container Job Delivered</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">Container {{ object.container_number }} delivered ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="lang">{{ object.partner_id.lang }}</field>
+            <field name="report_template_ids" eval="[(4, ref('aveenix_freight.action_report_freight_job_docket'))]"/>
+            <field name="description">To the customer when a container job is delivered, with its proof of delivery</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <t t-out="object.partner_id.commercial_partner_id.name or ''">Kiwi Exports</t>,</p>
+    <p>The <t t-out="(object.container_leg_label or '').lower()">empty delivery</t> of container
+        <strong t-out="object.container_number or ''">CMAU9915369</strong> is delivered
+        <t t-if="object.actual_delivery_datetime">on <t t-out="format_datetime(object.actual_delivery_datetime, tz=object.company_id.tz, dt_format='short')">30/12/2026 09:10</t></t>
+        to <t t-out="object.destination_address or ''">12 Station Rd</t>.
+        <t t-if="object.pod_name">Received by <t t-out="object.pod_name">Hemi</t>.</t></p>
+    <p>The proof of delivery is attached. Your containers: <a t-att-href="ctx.get('freight_link')">My Account</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="mail_template_freight_job_vendor_new" model="mail.template">
+            <field name="name">Freight: New Job for the Vendor</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">New job: container {{ object.container_number }} ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="lang">{{ object.vendor_id.lang }}</field>
+            <field name="description">To the vendor when it has a new container job to dispatch</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <t t-out="object.vendor_id.name or ''">Haulage Co</t>,</p>
+    <p>A new job is yours to dispatch: the <t t-out="(object.container_leg_label or '').lower()">empty delivery</t>
+        of container <strong t-out="object.container_number or ''">CMAU9915369</strong> for
+        <t t-out="object.partner_id.commercial_partner_id.name or ''">Kiwi Exports</t>.</p>
+    <ul>
+        <li><t t-out="object.origin_address or ''">Metro Depot</t> → <t t-out="object.destination_address or ''">12 Station Rd</t></li>
+        <li t-if="object.pickup_datetime">Pickup: <t t-out="format_datetime(object.pickup_datetime, tz=object.company_id.tz, dt_format='short')">30/12/2026 08:00</t></li>
+    </ul>
+    <p><a t-att-href="ctx.get('freight_link')">Dispatch it in My Account</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="mail_template_freight_job_vendor_offer" model="mail.template">
+            <field name="name">Freight: Job Offered to the Vendors</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">Job offered: container {{ object.container_number }} ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="description">To every vendor when a container job is offered: the first to take it does it</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello,</p>
+    <p>A job is offered to our vendors: the first to take it does it, at its rates. The
+        <t t-out="(object.container_leg_label or '').lower()">empty delivery</t> of container
+        <strong t-out="object.container_number or ''">CMAU9915369</strong>:</p>
+    <ul>
+        <li><t t-out="object.origin_address or ''">Metro Depot</t> → <t t-out="object.destination_address or ''">12 Station Rd</t></li>
+        <li t-if="object.pickup_datetime">Pickup: <t t-out="format_datetime(object.pickup_datetime, tz=object.company_id.tz, dt_format='short')">30/12/2026 08:00</t></li>
+    </ul>
+    <p><a t-att-href="ctx.get('freight_link')">See it, and take it, in My Account</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="mail_template_freight_job_dispatched" model="mail.template">
+            <field name="name">Freight: Job Dispatched to the Driver</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">Job for you: container {{ object.container_number }} ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="lang">{{ object.driver_id.lang }}</field>
+            <field name="description">To the driver when a container job is dispatched to them</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <t t-out="object.driver_id.name or ''">Tama</t>,</p>
+    <p>This job is yours: the <t t-out="(object.container_leg_label or '').lower()">empty delivery</t>
+        of container <strong t-out="object.container_number or ''">CMAU9915369</strong>.</p>
+    <ul>
+        <li><t t-out="object.origin_address or ''">Metro Depot</t> → <t t-out="object.destination_address or ''">12 Station Rd</t></li>
+        <li t-if="object.pickup_datetime">Pickup: <t t-out="format_datetime(object.pickup_datetime, tz=object.company_id.tz, dt_format='short')">30/12/2026 08:00</t></li>
+        <li t-if="object.driver_instructions">Instructions: <t t-out="object.driver_instructions">Gate 2</t></li>
+    </ul>
+    <p><a t-att-href="ctx.get('freight_link')">Accept it in My Jobs</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <record id="mail_template_freight_job_changed" model="mail.template">
+            <field name="name">Freight: Container Job Changed by the Customer</field>
+            <field name="model_id" ref="model_freight_shipment"/>
+            <field name="subject">Container {{ object.container_number }} changed ({{ object.name }})</field>
+            <field name="email_from">{{ (object.user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="description">To the vendor and the driver when the customer changes or cancels a job</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello,</p>
+    <p>Container <strong t-out="object.container_number or ''">CMAU9915369</strong>
+        (<t t-out="(object.container_leg_label or '').lower()">empty delivery</t>, job <t t-out="object.name or ''">AVS/2026/0001</t>):
+        <t t-out="ctx.get('freight_change') or ''">The customer changed: Pickup Date / Time.</t></p>
+    <p><a t-att-href="ctx.get('freight_link')">See the job in My Account</a>.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+
+        <!-- To the vendor when we pay its monthly bill (remittance). -->
+        <record id="mail_template_freight_remittance" model="mail.template">
+            <field name="name">Freight: Vendor Bill Paid (Remittance)</field>
+            <field name="model_id" ref="account.model_account_move"/>
+            <field name="subject">{{ object.company_id.name }} payment of {{ object.name }}</field>
+            <field name="email_from">{{ (object.invoice_user_id.email_formatted or object.company_id.email_formatted or user.email_formatted) }}</field>
+            <field name="use_default_to" eval="True"/>
+            <field name="lang">{{ object.partner_id.lang }}</field>
+            <field name="description">To the vendor when its monthly container bill is paid</field>
+            <field name="body_html" type="html">
+<div style="margin: 0px; padding: 0px; font-size: 13px;">
+    <p>Hello <t t-out="object.partner_id.name or ''">Haulage Co</t>,</p>
+    <p>We have paid <strong t-out="format_amount(object.amount_total, object.currency_id) or ''">$ 1,150.00</strong>
+        for <strong t-out="object.name or ''">VSB/2026/0001</strong>, your container jobs
+        <t t-out="object.invoice_origin or ''">01/12/2026 to 31/12/2026</t>, to your bank account on file.</p>
+    <p>Thank you for your work.</p>
+</div>
+            </field>
+            <field name="auto_delete" eval="True"/>
+        </record>
+    </data>
+</odoo>

@@ -12,8 +12,9 @@
     </data>
 
     <!-- What container jobs are charged (Freight > Configuration > Charges),
-         priced by the customers' rate cards. The prices here are the fallback
-         when a rate card has none. -->
+         priced by the customers' rate cards; Import from Excel on a rate card
+         adds the rows of the customer's price list. The prices here are the
+         fallback when a rate card has none. -->
     <data noupdate="1">
         <record id="product_freight_cartage" model="product.product">
             <field name="name">Container Cartage</field>
@@ -22,7 +23,8 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">cartage</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_overweight" model="product.product">
             <field name="name">Overweight Charge</field>
@@ -31,7 +33,10 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">surcharge</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <!-- Containers over 25 tonnes. -->
+            <field name="freight_min_weight_kg">25000</field>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_single_leg" model="product.product">
             <field name="name">Single Leg Charge</field>
@@ -39,8 +44,12 @@
             <field name="sale_ok" eval="False"/>
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
-            <field name="freight_charge_type">single_leg</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <!-- A surcharge on single-leg jobs; a rate card can price the
+                 1 Way Move as its own cartage row instead. -->
+            <field name="freight_charge_type">surcharge</field>
+            <field name="freight_move_type">one_way</field>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_booking_fee" model="product.product">
             <field name="name">Booking Fee</field>
@@ -57,7 +66,8 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">extra</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_waiting_time" model="product.product">
             <field name="name">Waiting Time (per hour)</field>
@@ -66,7 +76,8 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">extra</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_onsite_move" model="product.product">
             <field name="name">Onsite Move</field>
@@ -75,7 +86,8 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">extra</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_extra_swing" model="product.product">
             <field name="name">Extra Swing</field>
@@ -84,7 +96,8 @@
             <field name="purchase_ok" eval="False"/>
             <field name="list_price">0</field>
             <field name="freight_charge_type">extra</field>
-            <field name="freight_truck_movement" eval="True"/>
+            <field name="freight_faf" eval="True"/>
+            <field name="freight_congestion" eval="True"/>
         </record>
         <record id="product_freight_storage" model="product.product">
             <field name="name">Storage (per day)</field>

@@ -27,7 +27,7 @@ class TestFreightCash(AccountTestInvoicingCommon):
         cls.port = Port.create({'name': 'Cash Port', 'code': 'CPORT', 'port_type': 'sea', 'country_id': country.id})
         cls.env['freight.rate.card'].create({
             'name': 'Standard', 'is_default': True,
-            'line_ids': [Command.create({'product_id': cartage.id, 'container_load': 'empty', 'price': 100})],
+            'line_ids': [Command.create({'product_id': cartage.id, 'price_20': 100, 'price_40': 100})],
         })
         cls.customer = cls.env['res.partner'].create({'name': 'Cash Customer', 'is_company': True})
         cls.driver = cls.env['res.partner'].create({'name': 'Sam Taylor', 'freight_driver': True})
