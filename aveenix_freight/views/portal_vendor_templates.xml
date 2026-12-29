@@ -3,10 +3,10 @@
     <!-- My Account home: a vendor's jobs, drivers and vehicles (its people,
          not its drivers). -->
     <template id="portal_my_home_freight_vendor" inherit_id="portal.portal_my_home" name="Freight Vendor Portal Entries">
-        <div id="portal_client_category" position="inside">
+        <div id="portal_aveenix_freight_category" position="inside">
             <t t-set="freight_vendor_user" t-value="request.env.user.partner_id.commercial_partner_id.freight_vendor and not request.env.user.partner_id.freight_driver"/>
             <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
+                <t t-set="icon" t-value="'/aveenix_freight/static/src/img/portal/truck.svg'"/>
                 <t t-set="title">Jobs</t>
                 <t t-set="text">Container jobs to dispatch and in progress, and jobs offered to take</t>
                 <t t-set="url" t-value="'/my/freight/vendor/jobs'"/>
@@ -14,7 +14,7 @@
                 <t t-set="config_card" t-value="freight_vendor_user"/>
             </t>
             <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/aveenix_freight/static/description/icon.png'"/>
+                <t t-set="icon" t-value="'/aveenix_freight/static/src/img/portal/fleet.svg'"/>
                 <t t-set="title">Drivers &amp; Vehicles</t>
                 <t t-set="text">Invite your drivers, and keep your trucks and trailers</t>
                 <t t-set="url" t-value="'/my/freight/vendor/fleet'"/>

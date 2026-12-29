@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- My Account home: one section per Aveenix business, then the account
+         itself. Each business module puts its cards in its own section; a
+         section with no card to show is hidden (theme.css). -->
+    <template id="portal_my_home_sections" inherit_id="portal.portal_my_home" priority="10"
+              name="Aveenix: My Account Sections">
+        <div id="portal_client_category" position="before">
+            <div class="o_portal_category o_aveenix_portal_section row g-2 mt-3" id="portal_aveenix_express_category">
+                <div class="col-12 o_aveenix_portal_heading order-first"><h5>Aveenix Express</h5></div>
+            </div>
+            <div class="o_portal_category o_aveenix_portal_section row g-2 mt-3" id="portal_aveenix_freight_category">
+                <div class="col-12 o_aveenix_portal_heading order-first"><h5>Aveenix Freight</h5></div>
+            </div>
+            <div class="o_portal_category o_aveenix_portal_section row g-2 mt-3" id="portal_aveenix_connect_category">
+                <div class="col-12 o_aveenix_portal_heading order-first"><h5>Aveenix Connect</h5></div>
+            </div>
+            <div class="o_portal_category o_aveenix_portal_section row g-2 mt-3" id="portal_aveenix_jobs_category">
+                <div class="col-12 o_aveenix_portal_heading order-first"><h5>Aveenix Jobs</h5></div>
+            </div>
+        </div>
+        <div id="portal_common_category" position="inside">
+            <div class="col-12 o_aveenix_portal_heading order-first"><h5>Account</h5></div>
+        </div>
+    </template>
+
+    <!-- The shop's cards (core and Rewards) into Aveenix Express; payment
+         methods, used by the shop and Freight alike, into Account. After
+         sale (20), account (30) and payment (60), which add them. -->
+    <template id="portal_my_home_sections_express" inherit_id="portal.portal_my_home" priority="90"
+              name="Aveenix: My Account Express Section">
+        <div id="portal_aveenix_express_category" position="inside">
+            <xpath expr="//div[@id='portal_client_category']/t[t[@t-set='url'][@t-value=&quot;'/my/rewards'&quot;]]" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[t[@t-set='url'][@t-value=&quot;'/my/orders'&quot;]][t[@t-set='title'][text()='Your Orders']]" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[t[@t-set='url'][@t-value=&quot;'/my/invoices?filterby=invoices'&quot;]]" position="move"/>
+        </div>
+        <xpath expr="//div[@id='portal_common_category']/div[hasclass('o_aveenix_portal_heading')]" position="after">
+            <xpath expr="//div[@id='portal_client_category']/t[@t-set='partner_sudo']" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[@t-set='providers_sudo']" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[@t-set='methods_allowing_tokenization']" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[@t-set='existing_tokens']" position="move"/>
+            <xpath expr="//div[@id='portal_client_category']/t[t[@t-set='url'][@t-value=&quot;'/my/payment_method'&quot;]]" position="move"/>
+        </xpath>
+    </template>
+</odoo>

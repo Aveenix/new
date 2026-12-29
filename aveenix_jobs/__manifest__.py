@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Jobs',
-    'version': '19.0.1.0.0',
+    'version': '19.0.1.0.1',
     'category': 'Website/Jobs',
     'summary': 'Aveenix Jobs job portal: company profiles and job ads from '
                'recruiters, candidate profiles and applications',

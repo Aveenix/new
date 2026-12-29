@@ -695,3 +695,11 @@ class TestConnect(HttpCase):
         wizard.line_ids.action_link()
         self.assertEqual(self.plumber.google_place_id, 'ChIJ123')
         self.assertIn('query_place_id=ChIJ123', self.plumber._google_maps_url())
+
+    def test_my_account_section(self):
+        """My Account: the Connect Listings card is in the Aveenix Connect section."""
+        self.authenticate('connect_owner', 'connect_owner')
+        page = self.url_open('/my').text
+        section = page[page.index('id="portal_aveenix_connect_category"'):]
+        section = section[:section.index('id="portal_aveenix_jobs_category"')]
+        self.assertIn('href="/my/connect"', section)

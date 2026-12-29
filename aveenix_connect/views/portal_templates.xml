@@ -2,12 +2,9 @@
 <odoo>
     <!-- My Account home: Connect listings card. -->
     <template id="portal_my_home_connect" inherit_id="portal.portal_my_home" name="Connect Portal Entries">
-        <xpath expr="//div[hasclass('o_portal_docs')]" position="before">
-            <t t-set="portal_client_category_enable" t-value="True"/>
-        </xpath>
-        <div id="portal_client_category" position="inside">
+        <div id="portal_aveenix_connect_category" position="inside">
             <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/aveenix_connect/static/description/icon.png'"/>
+                <t t-set="icon" t-value="'/aveenix_connect/static/src/img/portal/listing.svg'"/>
                 <t t-set="title">Connect Listings</t>
                 <t t-set="text">Update your business details, hours and photos</t>
                 <t t-set="url" t-value="'/my/connect'"/>

@@ -2,19 +2,16 @@
 <odoo>
     <!-- My Account home: Jobs cards, shown once there is something in them. -->
     <template id="portal_my_home_jobs" inherit_id="portal.portal_my_home" name="Jobs Portal Entries">
-        <xpath expr="//div[hasclass('o_portal_docs')]" position="before">
-            <t t-set="portal_client_category_enable" t-value="True"/>
-        </xpath>
-        <div id="portal_client_category" position="inside">
+        <div id="portal_aveenix_jobs_category" position="inside">
             <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/aveenix_jobs/static/description/icon.png'"/>
+                <t t-set="icon" t-value="'/aveenix_jobs/static/src/img/portal/applications.svg'"/>
                 <t t-set="title">Job Applications</t>
                 <t t-set="text">Follow your applications and your job profile</t>
                 <t t-set="url" t-value="'/my/jobs/applications'"/>
                 <t t-set="placeholder_count" t-value="'jobs_application_count'"/>
             </t>
             <t t-call="portal.portal_docs_entry">
-                <t t-set="icon" t-value="'/aveenix_jobs/static/description/icon.png'"/>
+                <t t-set="icon" t-value="'/aveenix_jobs/static/src/img/portal/job_ads.svg'"/>
                 <t t-set="title">Job Ads</t>
                 <t t-set="text">Post jobs and review applicants</t>
                 <t t-set="url" t-value="'/my/jobs/postings'"/>

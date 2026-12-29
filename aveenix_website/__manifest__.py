@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Website',
-    'version': '19.0.1.0.48',
+    'version': '19.0.1.0.49',
     'category': 'Website',
     'summary': 'Modern eCommerce website - red & gold design',
     'description': 'Modern eCommerce website - red & gold design',
@@ -27,6 +27,7 @@
         'views/website_config_views.xml',
         'views/layout.xml',
         'views/templates.xml',
+        'views/portal_home_templates.xml',
         'views/affiliate_click_log_views.xml',
         'views/affiliate_cart_line_views.xml',
         'views/product_template_views.xml',

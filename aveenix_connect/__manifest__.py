@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Connect',
-    'version': '19.0.1.3.0',
+    'version': '19.0.1.3.1',
     'category': 'Website/Directory',
     'summary': 'Aveenix Connect business directory (search, listings, reviews) '
                'with Google Places, and its directory backend',
