@@ -3359,6 +3359,19 @@ html[data-theme="dark"] .o_wsale_shorter_cart_summary a[href="/shop"]:hover
 .o_portal_wrap > .container {
     padding-top: 0 !important;
 }
+/* My Account home: a section per Aveenix business (portal_home_templates.xml).
+   A section, or core's own row, shows once one of its cards does (cards appear
+   with their count), so empty rows leave no gap. */
+.o_portal_my_home .o_portal_category:not(:has(.o_portal_index_card:not(.d-none))) {
+    display: none !important;
+}
+.o_aveenix_portal_heading h5 {
+    margin: 0;
+    padding-bottom: 6px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    border-bottom: 2px solid var(--av-red);
+}
 .o_portal_wrap .btn-outline-secondary {
     color: var(--av-red) !important;
     border-color: var(--av-red) !important;

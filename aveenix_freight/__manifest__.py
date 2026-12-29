@@ -1,6 +1,6 @@
 {
     'name': 'Aveenix Freight',
-    'version': '19.0.1.18.1',
+    'version': '19.0.1.18.2',
     'category': 'Inventory/Freight',
     'summary': 'Aveenix Freight website (quotes, tracking, services) and '
                'freight management backend',

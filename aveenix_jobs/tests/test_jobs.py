@@ -254,3 +254,12 @@ class TestJobs(HttpCase):
         res = self._post(save_url, {'redirect': 'https://evil.example.com'})
         self.assertNotIn('evil', res.url)  # never sends the visitor off the site
         self.assertFalse(self.seeker.jobs_saved_job_ids)
+
+    def test_my_account_section(self):
+        """My Account: the Jobs cards are in the Aveenix Jobs section."""
+        self.authenticate('jobs_recruiter', 'jobs_recruiter')
+        page = self.url_open('/my').text
+        section = page[page.index('id="portal_aveenix_jobs_category"'):]
+        section = section[:section.index('id="portal_common_category"')]
+        self.assertIn('href="/my/jobs/applications"', section)
+        self.assertIn('href="/my/jobs/postings"', section)

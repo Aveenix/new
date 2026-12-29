@@ -5,6 +5,7 @@ from psycopg2 import IntegrityError
 
 from odoo import _, fields, http
 from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
+from odoo.fields import Domain
 from odoo.http import content_disposition, request
 from odoo.addons.account.controllers.portal import PortalAccount
 from odoo.addons.portal.controllers.portal import CustomerPortal, pager as portal_pager
@@ -685,9 +686,31 @@ class FreightPortal(CustomerPortal):
             cycle.id, 'booked' if job.state == 'booked' else 'requested'))
 
 
+# A customer's freight invoices: a shipment's, or a monthly invoice of container jobs.
+FREIGHT_INVOICE_DOMAIN = [
+    ('move_type', 'in', ('out_invoice', 'out_refund', 'out_receipt')),
+    '|', ('freight_shipment_id', '!=', False), ('invoice_line_ids.freight_job_id', '!=', False),
+]
+
+
 class FreightInvoicePortal(PortalAccount):
-    """A freight invoice (Pay now from a shipment, or the link in its email)
-    keeps the Freight header, as the shipment page does."""
+    """My Invoices filtered on freight (the Freight Invoices card of My
+    Account). A freight invoice (Pay now from a shipment, or the link in its
+    email) keeps the Freight header, as the shipment page does."""
+
+    def _prepare_home_portal_values(self, counters):
+        values = super()._prepare_home_portal_values(counters)
+        if 'freight_invoice_count' in counters:
+            Move = request.env['account.move']
+            values['freight_invoice_count'] = Move.search_count(
+                self._get_invoices_domain('out') & Domain(FREIGHT_INVOICE_DOMAIN), limit=1,
+            ) if Move.has_access('read') else 0
+        return values
+
+    def _get_account_searchbar_filters(self):
+        filters = super()._get_account_searchbar_filters()
+        filters['freight'] = {'label': _('Freight'), 'domain': FREIGHT_INVOICE_DOMAIN}
+        return filters
 
     def _invoice_get_page_view_values(self, invoice, access_token, **kwargs):
         values = super()._invoice_get_page_view_values(invoice, access_token, **kwargs)

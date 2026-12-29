@@ -243,3 +243,43 @@ class TestFreightDocumentsPortal(FreightDocumentsCommon, HttpCase):
         response = self.url_open('/my/freight/rates/pdf')
         self.assertEqual(response.status_code, 200)
         self.assertIn('Your approved rates (PDF)', self.url_open('/my/freight/rates').text)
+
+    def test_my_account_freight_section(self):
+        """My Account: the Freight section with its cards, the customer's
+        Freight Invoices (freight ones only) and the vendor's bills."""
+        job = self._job(self.vendor_customer, 'CMAU9200001')
+        job._vendor_dispatch(self.driver)
+        job._driver_step('picked_up')
+        job._driver_step('delivered')
+        period = {'date_from': date(2000, 1, 1), 'date_to': date(2100, 1, 1), 'invoice_date': date(2026, 12, 31)}
+        Wizard = self.env['freight.monthly.invoice']
+        Wizard.create({**period, 'kind': 'customer'}).action_create_invoices()
+        Wizard.create({**period, 'kind': 'vendor'}).action_create_invoices()
+        (job.job_invoice_line_ids.move_id | job.bill_line_ids.move_id).action_post()
+        freight_invoice = job.job_invoice_line_ids.move_id
+        shop_invoice = self.env['account.move'].create({
+            'move_type': 'out_invoice', 'partner_id': self.vendor_customer.id, 'company_id': self.company.id,
+            'invoice_line_ids': [Command.create({'name': 'Shop item', 'quantity': 1, 'price_unit': 10})],
+        })
+        shop_invoice.action_post()
+
+        def freight_links(page):
+            return lxml.html.fromstring(page).xpath(
+                "//div[@id='portal_aveenix_freight_category']//a[contains(@class, 'rounded')]/@href")
+
+        self.authenticate('pod.customer', 'pod.customer')
+        links = freight_links(self.url_open('/my').text)
+        for url in ('/my/freight/quotes', '/my/freight/shipments', '/my/freight/containers',
+                    '/my/invoices?filterby=freight'):
+            self.assertIn(url, links)
+        counters = self.make_jsonrpc_request('/my/counters', {'counters': ['freight_invoice_count']})
+        self.assertEqual(counters['freight_invoice_count'], 1)
+        page = self.url_open('/my/invoices?filterby=freight').text
+        self.assertIn(freight_invoice.name, page)
+        self.assertNotIn(shop_invoice.name, page)
+
+        self.authenticate('pod.vendor', 'pod.vendor')
+        links = freight_links(self.url_open('/my').text)
+        for url in ('/my/freight/vendor/jobs', '/my/freight/vendor/fleet', '/my/freight/rates',
+                    '/my/invoices?filterby=bills'):
+            self.assertIn(url, links)
